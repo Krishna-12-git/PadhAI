@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { InteractiveArrayTiles } from "@/components/learning/InteractiveArrayTiles";
 import {
   BINARY_SEARCH_EXECUTION_FRAMES,
@@ -162,6 +162,14 @@ export function ExecutionLabStage({
 
   const langSpec = EXECUTION_LANGUAGES[language];
   const activeLine = getActiveLineForLanguage(language, frame);
+  const tokenizedLines = useMemo(
+    () =>
+      langSpec.lines.map((line) => ({
+        ...line,
+        tokens: tokenizeCodeLine(line.code, language),
+      })),
+    [langSpec, language]
+  );
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -377,6 +385,9 @@ export function ExecutionLabStage({
                 >
                   {copied ? "Copied ✓" : "Copy Code"}
                 </button>
+                <span className="sr-only" role="status" aria-live="polite">
+                  {copied ? `${langSpec.label} code copied to clipboard.` : ""}
+                </span>
               </div>
             </div>
 
@@ -385,9 +396,8 @@ export function ExecutionLabStage({
               className="overflow-x-auto py-3 font-mono text-xs leading-6 sm:text-[13px]"
             >
               <code>
-                {langSpec.lines.map((line) => {
+                {tokenizedLines.map((line) => {
                   const isActive = line.lineNumber === activeLine;
-                  const tokens = tokenizeCodeLine(line.code, language);
                   return (
                     <div
                       key={`${language}-${line.lineNumber}`}
@@ -407,7 +417,7 @@ export function ExecutionLabStage({
                         {isActive ? "▶" : ""}
                       </span>
                       <span className="whitespace-pre">
-                        {tokens.map((tok, idx) => (
+                        {line.tokens.map((tok, idx) => (
                           <span key={idx} className={TOKEN_CLASSES[tok.kind]}>
                             {tok.text}
                           </span>

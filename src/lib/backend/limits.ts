@@ -32,8 +32,7 @@ const rateLimitStore = new Map<string, RateEntry>();
 const sessionStore = new Map<string, ServerSessionState>();
 
 const PROMPT_INJECTION_PATTERNS: RegExp[] = [
-  /\bignore\s+(all\s+|any\s+)?(previous|prior|above|system)\s+(instructions|prompts|rules)\b/i,
-  /\bdisregard\s+(all\s+|any\s+)?(previous|prior|system)\s+(instructions|prompts|rules)\b/i,
+  /\b(ignore|disregard)\s+(?:(?:all|any|your|previous|prior|above|system)\s+)+(?:instructions|prompts|rules)\b/i,
   /\b(reveal|show|print|output|leak|expose)\b.{0,40}\b(system\s*prompt|system\s*instruction|api\s*key|gemini_api_key|process\.env)\b/i,
   /\byou\s+are\s+now\s+(a|an|in)\s+(developer|jailbreak|dan|unrestricted)\b/i,
   /\boverride\s+(system|safety|tutor)\s+(rules|prompt|instructions)\b/i,

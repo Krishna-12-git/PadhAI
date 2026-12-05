@@ -1,5 +1,3 @@
-import type { LearningFeature, LearningModeOption } from "@/types/learning";
-
 export const APP_NAME = "PadhAI";
 
 export const APP_TAGLINE = "Learn differently. Think independently.";
@@ -78,46 +76,3 @@ export const BINARY_SEARCH_LESSON = {
     },
   ] as const,
 } as const;
-
-export const LEARNING_MODES: LearningModeOption[] = [
-  {
-    id: "explain",
-    label: "Concept Breakdown",
-    summary: "Step-by-step explanations tailored to your current level.",
-  },
-  {
-    id: "practice",
-    label: "Guided Practice",
-    summary: "Interactive check-in questions before moving to the next topic.",
-  },
-  {
-    id: "summarize",
-    label: "Study Recap",
-    summary: "Concise key takeaways and review prompts for quick retention.",
-  },
-];
-
-export const CORE_FEATURES: LearningFeature[] = [
-  {
-    id: "app-router",
-    title: "Modular App Router UI",
-    description:
-      "Cleanly structured pages and reusable React components styled with Tailwind CSS.",
-    badge: "Frontend",
-    href: APP_ROUTES.workspace,
-  },
-  {
-    id: "api-layer",
-    title: "Separated Backend API",
-    description:
-      "Dedicated Next.js Route Handlers with typed contracts and server-only environment handling.",
-    badge: "Backend",
-  },
-  {
-    id: "gemini-ready",
-    title: "Gemini Integration Ready",
-    description:
-      "Pre-configured environment placeholders and backend stub ready for Phase 2 AI tutoring.",
-    badge: "Phase 2",
-  },
-];

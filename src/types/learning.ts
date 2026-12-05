@@ -1,21 +1,5 @@
 import type { TutorResponse, TutorStatus } from "@/types/api";
 
-export type LearningModeId = "explain" | "practice" | "summarize";
-
-export interface LearningFeature {
-  id: string;
-  title: string;
-  description: string;
-  badge: string;
-  href?: string;
-}
-
-export interface LearningModeOption {
-  id: LearningModeId;
-  label: string;
-  summary: string;
-}
-
 export type UnderstandingLabel =
   | "Demonstrated Understanding"
   | "Developing"

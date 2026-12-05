@@ -7,6 +7,7 @@ import {
   applyTutorPolicy,
   buildMalformedFallbackResponse,
   parseModelTutorResponse,
+  scrubSecrets,
 } from "./policy";
 import { GEMINI_TUTOR_RESPONSE_SCHEMA } from "./schemas";
 
@@ -42,16 +43,24 @@ export class GeminiUpstreamError extends Error {
   }
 }
 
+const TRANSIENT_RETRY_DELAY_MS = 400;
+
+let cachedAiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+
+function getGeminiClient(apiKey: string): GoogleGenAI {
+  if (!cachedAiClient || cachedAiClient.apiKey !== apiKey) {
+    cachedAiClient = { apiKey, client: new GoogleGenAI({ apiKey }) };
+  }
+  return cachedAiClient.client;
+}
+
 function classifyGeminiError(
   error: unknown,
   secretApiKey: string
 ): GeminiUpstreamError {
   const rawMessage =
     error instanceof Error ? error.message : String(error ?? "Unknown error");
-  const safeMessage =
-    secretApiKey && secretApiKey.length >= 6
-      ? rawMessage.split(secretApiKey).join("[REDACTED]")
-      : rawMessage;
+  const safeMessage = scrubSecrets(rawMessage, secretApiKey);
   const lower = safeMessage.toLowerCase();
 
   if (
@@ -189,7 +198,7 @@ export async function evaluateBinarySearchAttempt(params: {
     throw new GeminiNotConfiguredError();
   }
 
-  const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+  const ai = getGeminiClient(geminiApiKey);
   const prompt = buildEvaluationPrompt({
     message: params.message,
     currentTurn: params.currentTurn,
@@ -199,7 +208,7 @@ export async function evaluateBinarySearchAttempt(params: {
   });
 
   let rawText: string | undefined;
-  let lastError: unknown;
+  let lastClassifiedError: GeminiUpstreamError | undefined;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -215,18 +224,24 @@ export async function evaluateBinarySearchAttempt(params: {
         },
       });
       rawText = response.text;
-      lastError = undefined;
+      lastClassifiedError = undefined;
       break;
     } catch (error) {
-      lastError = error;
-      if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
+      lastClassifiedError = classifyGeminiError(error, geminiApiKey);
+      const isRetryable =
+        lastClassifiedError.kind === "network_error" ||
+        lastClassifiedError.kind === "provider_failure";
+      if (!isRetryable || attempt > 0) {
+        break;
       }
+      await new Promise((resolve) =>
+        setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS)
+      );
     }
   }
 
-  if (lastError !== undefined) {
-    throw classifyGeminiError(lastError, geminiApiKey);
+  if (lastClassifiedError !== undefined) {
+    throw lastClassifiedError;
   }
 
   const parsed = parseModelTutorResponse(rawText);

@@ -26,6 +26,7 @@ function createSessionId(): string {
 export function MindBridgeApp() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const [stage, setStage] = useState<LearningStage>("landing");
   const [answer, setAnswer] = useState("");
@@ -108,10 +109,16 @@ export function MindBridgeApp() {
   }
 
   async function handleSubmitAnswer() {
-    if (isLoading || runCompleted || learnerTurns >= MAX_TURNS) {
+    if (
+      isSubmittingRef.current ||
+      isLoading ||
+      runCompleted ||
+      learnerTurns >= MAX_TURNS
+    ) {
       return;
     }
 
+    isSubmittingRef.current = true;
     const trimmed = answer.trim();
     const displayStudentMessage =
       trimmed.length > 0 ? trimmed : "(Empty submission)";
@@ -194,15 +201,22 @@ export function MindBridgeApp() {
           : "Unable to evaluate your answer right now."
       );
     } finally {
+      isSubmittingRef.current = false;
       setIsLoading(false);
     }
   }
 
   async function handleShowSolution() {
-    if (isLoading || runCompleted || learnerTurns >= MAX_TURNS) {
+    if (
+      isSubmittingRef.current ||
+      isLoading ||
+      runCompleted ||
+      learnerTurns >= MAX_TURNS
+    ) {
       return;
     }
 
+    isSubmittingRef.current = true;
     setError(null);
     setIsLoading(true);
 
@@ -231,6 +245,7 @@ export function MindBridgeApp() {
       );
       setStage("guidance");
     } finally {
+      isSubmittingRef.current = false;
       setIsLoading(false);
     }
   }

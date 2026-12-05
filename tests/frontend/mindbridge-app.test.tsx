@@ -459,4 +459,44 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
       screen.getByRole("heading", { name: "Watch Binary Search execute." })
     ).toBeInTheDocument();
   });
+
+  it("prevents duplicate concurrent submissions and handles non-JSON HTTP gateway errors cleanly", async () => {
+    let resolvePending!: (res: Response) => void;
+    let tutorCalls = 0;
+
+    installDefaultFetchMock(
+      () =>
+        new Promise<Response>((resolve) => {
+          tutorCalls += 1;
+          resolvePending = resolve;
+        })
+    );
+
+    const user = userEvent.setup();
+    render(<MindBridgeApp />);
+    await user.click(screen.getByRole("button", { name: /Start Learning/i }));
+
+    const textarea = screen.getByLabelText("Your Binary Search Reasoning");
+    await user.type(textarea, "low=0 high=8 mid=4");
+
+    // Fire two submissions in the same synchronous tick before React state disables button
+    const submitBtn = screen.getByRole("button", { name: "Submit Answer" });
+    fireEvent.click(submitBtn);
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+
+    expect(tutorCalls).toBe(1);
+
+    await act(async () => {
+      resolvePending(
+        new Response("<html>502 Bad Gateway</html>", {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        })
+      );
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Request failed with status 502");
+    expect(screen.getByText("Attempts left: 3/3")).toBeInTheDocument();
+  });
 });

@@ -148,29 +148,58 @@ describe("Gemini provider integration & reliability", () => {
   });
 
   it.each([
-    { err: new Error(`429 RESOURCE_EXHAUSTED quota exceeded (${FAKE_KEY})`), kind: "rate_limit", status: 429 },
-    { err: new Error("fetch failed ETIMEDOUT"), kind: "network_error", status: 502 },
-    { err: new Error(`401 API_KEY_INVALID for ${FAKE_KEY}`), kind: "invalid_api_key", status: 502 },
-    { err: new Error("404 model not found"), kind: "model_unavailable", status: 502 },
-    { err: new Error("500 internal backend failure"), kind: "provider_failure", status: 502 },
-  ])("classifies $kind without leaking secret keys", async ({ err, kind, status }) => {
-    mockGenerateContent.mockRejectedValue(err);
+    {
+      err: new Error(`429 RESOURCE_EXHAUSTED quota exceeded (${FAKE_KEY})`),
+      kind: "rate_limit",
+      status: 429,
+      expectedCalls: 1,
+    },
+    {
+      err: new Error("fetch failed ETIMEDOUT"),
+      kind: "network_error",
+      status: 502,
+      expectedCalls: 2,
+    },
+    {
+      err: new Error(`401 API_KEY_INVALID for ${FAKE_KEY}`),
+      kind: "invalid_api_key",
+      status: 502,
+      expectedCalls: 1,
+    },
+    {
+      err: new Error("404 model not found"),
+      kind: "model_unavailable",
+      status: 502,
+      expectedCalls: 1,
+    },
+    {
+      err: new Error("500 internal backend failure"),
+      kind: "provider_failure",
+      status: 502,
+      expectedCalls: 2,
+    },
+  ])(
+    "classifies $kind cleanly without leaking secret keys",
+    async ({ err, kind, status, expectedCalls }) => {
+      mockGenerateContent.mockRejectedValue(err);
 
-    try {
-      await evaluateBinarySearchAttempt({
-        message: "mid=4",
-        currentTurn: 1,
-        priorHintsUsed: 0,
-        clarificationUsed: false,
-      });
-      expect.unreachable("Expected GeminiUpstreamError to be thrown");
-    } catch (caught) {
-      expect(caught).toBeInstanceOf(GeminiUpstreamError);
-      const upstream = caught as GeminiUpstreamError;
-      expect(upstream.kind).toBe(kind);
-      expect(upstream.httpStatus).toBe(status);
-      expect(upstream.message).toContain("No turn was consumed");
-      expect(upstream.message).not.toContain(FAKE_KEY);
+      try {
+        await evaluateBinarySearchAttempt({
+          message: "mid=4",
+          currentTurn: 1,
+          priorHintsUsed: 0,
+          clarificationUsed: false,
+        });
+        expect.unreachable("Expected GeminiUpstreamError to be thrown");
+      } catch (caught) {
+        expect(caught).toBeInstanceOf(GeminiUpstreamError);
+        const upstream = caught as GeminiUpstreamError;
+        expect(upstream.kind).toBe(kind);
+        expect(upstream.httpStatus).toBe(status);
+        expect(upstream.message).toContain("No turn was consumed");
+        expect(upstream.message).not.toContain(FAKE_KEY);
+        expect(mockGenerateContent).toHaveBeenCalledTimes(expectedCalls);
+      }
     }
-  });
+  );
 });

@@ -50,8 +50,7 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
     │   ├── brand/                         # PadhAILogo & PadhAILogoIcon components
     │   ├── landing/                       # LandingStage & LandingHeroIllustration
     │   ├── layout/                        # AppHeader, AppFooter & ThemeToggle
-    │   ├── learning/                      # ChallengeStage, ExecutionLabStage, InteractiveArrayTiles, MindBridgeApp, ReflectionStage
-    │   └── ui/                            # Base UI primitives
+    │   └── learning/                      # ChallengeStage, ExecutionLabStage, InteractiveArrayTiles, MindBridgeApp, ReflectionStage
     ├── lib/
     │   ├── backend/                       # Server-only Gemini client, limits, policy, schemas
     │   ├── frontend/                      # API client & run summary generator
@@ -157,18 +156,18 @@ npm run test:watch    # Interactive Vitest watch mode
 
 ### Latest Verified Test & Coverage Results
 
-- **Test Run:** **6 test files passed, 63 / 63 tests passed (0 failed, 0 skipped)**
+- **Test Run:** **6 test files passed, 64 / 64 tests passed (0 failed, 0 skipped)**
 - **Overall Coverage (`src/**/*.{ts,tsx}` excluding types/test setup):**
-  - **Statements:** `89.17%` (`618 / 693`)
-  - **Branches:** `82.21%` (`527 / 641`)
-  - **Functions:** `84.31%` (`129 / 153`)
-  - **Lines:** `89.59%` (`594 / 663`)
+  - **Statements:** `90.05%` (`634 / 704`)
+  - **Branches:** `83.48%` (`541 / 648`)
+  - **Functions:** `86.27%` (`132 / 153`)
+  - **Lines:** `90.5%` (`610 / 674`)
 - **Key Module Coverage Highlights:**
-  - `src/lib/backend/`: `97.93%` statements, `100%` functions, `97.88%` lines
+  - `src/lib/backend/`: `98%` statements, `100%` functions, `97.96%` lines
   - `src/app/api/tutor/route.ts`: `97.77%` statements, `100%` functions, `97.77%` lines
   - `src/app/api/health/route.ts`: `100%` statements/branches/functions/lines
-  - `src/lib/shared/`: `95.65%` statements, `100%` functions, `95.65%` lines
-  - `src/lib/frontend/`: `95.34%` statements, `100%` functions, `97.5%` lines
+  - `src/lib/shared/`: `95.45%` statements, `100%` functions, `95.45%` lines
+  - `src/lib/frontend/`: `93.75%` statements, `100%` functions, `95.55%` lines
 
 ### Continuous Integration
 
@@ -188,7 +187,7 @@ All CI steps use placeholder environment variables (`GEMINI_API_KEY=your_gemini_
 - **Mocked LLM Responses:** `@google/genai` is mocked in automated backend and multilingual tests; these tests verify deterministic prompt construction, schema validation, and policy enforcement, **not** live Gemini semantic grading accuracy or natural-language fluency across Hindi/Hinglish/Tamil/Bengali.
 - **jsdom Component Environment:** Frontend tests simulate DOM events (`fetch`, `localStorage`, clipboard, timers) in `jsdom` rather than running a real Chromium browser; CSS layout, scroll animations, and computed visual contrast are not verified by Vitest.
 - **In-Memory Backend State:** Rate-limit and session stores tested here reflect single-process server memory rather than distributed multi-instance persistence.
-- **Entry & UI Primitives:** Thin Next.js App Router entry wrappers (`layout.tsx`, `page.tsx`, `manifest.ts`, `workspace/page.tsx`) and unused UI primitive helpers (`Badge.tsx`, `Button.tsx`) have 0% Vitest coverage.
+- **Entry Wrappers:** Thin Next.js App Router entry wrappers (`layout.tsx`, `page.tsx`, `manifest.ts`, `workspace/page.tsx`) have 0% Vitest coverage.
 
 ## Available Scripts
 

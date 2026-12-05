@@ -21,7 +21,7 @@ function stripCodeFences(rawText: string): string {
     .trim();
 }
 
-function scrubSecrets(value: string, secretApiKey: string): string {
+export function scrubSecrets(value: string, secretApiKey: string): string {
   if (!secretApiKey || secretApiKey.length < 6) {
     return value;
   }

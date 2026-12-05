@@ -8,7 +8,7 @@
   --bg-code: #191822;
   --text-primary: #111111;
   --text-secondary: #4a4854;
-  --text-muted: #6e6b7a;
+  --text-muted: #5f5c6b;
   --border-hairline: rgba(17, 17, 17, 0.12);
   --border-strong: rgba(17, 17, 17, 0.24);
   --accent-lavender: #a78bfa;
@@ -31,7 +31,7 @@ html[data-theme="dark"] {
   --bg-code: #121118;
   --text-primary: #f8f7f2;
   --text-secondary: #cac6d8;
-  --text-muted: #9893a8;
+  --text-muted: #a7a2b8;
   --border-hairline: rgba(248, 247, 242, 0.12);
   --border-strong: rgba(248, 247, 242, 0.25);
   --accent-lavender: #b9a3ff;

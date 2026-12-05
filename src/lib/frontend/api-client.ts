@@ -52,13 +52,23 @@ export async function submitTutorAttempt(
     body: JSON.stringify(payload),
   });
 
-  const data = (await response.json()) as TutorResponse | ApiErrorResponse;
+  let data: TutorResponse | ApiErrorResponse | null = null;
+  try {
+    data = (await response.json()) as TutorResponse | ApiErrorResponse;
+  } catch {
+    data = null;
+  }
+
   if (!response.ok) {
     const errorMessage =
-      "error" in data
+      data && "error" in data && typeof data.error === "string"
         ? data.error
         : `Request failed with status ${response.status}`;
     throw new Error(errorMessage);
+  }
+
+  if (!data) {
+    throw new Error("Empty response from tutor service.");
   }
 
   const serverTurnsUsed = parseNumerator(
