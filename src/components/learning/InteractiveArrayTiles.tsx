@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { BINARY_SEARCH_LESSON } from "@/lib/shared/constants";
 
 interface InteractiveArrayTilesProps {
@@ -13,7 +13,7 @@ interface InteractiveArrayTilesProps {
   disabled?: boolean;
 }
 
-export function InteractiveArrayTiles({
+export const InteractiveArrayTiles = memo(function InteractiveArrayTiles({
   mode,
   low = 0,
   high = 8,
@@ -208,4 +208,4 @@ export function InteractiveArrayTiles({
       )}
     </div>
   );
-}
+});

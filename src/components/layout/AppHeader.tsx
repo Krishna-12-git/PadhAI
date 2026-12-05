@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { PadhAILogo } from "@/components/brand/PadhAILogo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { fetchHealthStatus } from "@/lib/frontend/api-client";
@@ -21,7 +21,7 @@ interface AppHeaderProps {
   onNavigateLab: () => void;
 }
 
-export function AppHeader({
+export const AppHeader = memo(function AppHeader({
   activeStage,
   onNavigateLanding,
   onNavigateLab,
@@ -195,4 +195,4 @@ export function AppHeader({
       </div>
     </header>
   );
-}
+});

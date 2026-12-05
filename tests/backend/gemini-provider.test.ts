@@ -101,6 +101,32 @@ describe("Gemini provider integration & reliability", () => {
     expect(callArg.contents).toContain("current_turn: 1 of 3");
     expect(callArg.contents).toContain("prior_hints_given: 0 of 2");
     expect(callArg.config.responseMimeType).toBe("application/json");
+    expect(callArg.config.abortSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("handles AbortError/TimeoutError as network_error (502) and respects GEMINI_TIMEOUT_MS budget", async () => {
+    process.env.GEMINI_TIMEOUT_MS = "1000";
+    const timeoutErr = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    mockGenerateContent.mockImplementationOnce(async () => {
+      // Simulate slow call consuming >= 75% of the 1000ms budget -> skip wasteful extra retry
+      await new Promise((resolve) => setTimeout(resolve, 780));
+      throw timeoutErr;
+    });
+
+    await expect(
+      evaluateBinarySearchAttempt({
+        message: "mid=4",
+        currentTurn: 1,
+        priorHintsUsed: 0,
+        clarificationUsed: false,
+      })
+    ).rejects.toMatchObject({
+      name: "GeminiUpstreamError",
+      kind: "network_error",
+      httpStatus: 502,
+    });
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    delete process.env.GEMINI_TIMEOUT_MS;
   });
 
   it("retries once on transient failure and succeeds on second attempt", async () => {

@@ -76,7 +76,14 @@ export async function POST(request: Request) {
     return res;
   }
 
-  const { session, ephemeral } = getOrCreateServerSession(session_id);
+  const { session, ephemeral, evicted } = getOrCreateServerSession(session_id);
+
+  if (evicted) {
+    return jsonError(
+      "This run session expired or is no longer active on the server. Start a new run to continue.",
+      409
+    );
+  }
 
   // Rule 10: No submissions after Turn 3 or run completion.
   if (session.runCompleted || session.learnerTurns >= MAX_SESSION_TURNS) {

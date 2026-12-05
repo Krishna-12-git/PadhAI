@@ -263,10 +263,10 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     expect(screen.getByText("Submission locked")).toBeInTheDocument();
     expect(screen.getByLabelText("Your Binary Search Reasoning")).toBeDisabled();
 
-    // Open Execution Lab
+    // Open Execution Lab (dynamically loaded stage)
     await user.click(screen.getByRole("button", { name: /Open Execution Lab/i }));
     expect(
-      screen.getByRole("heading", { name: "Watch Binary Search execute." })
+      await screen.findByRole("heading", { name: "Watch Binary Search execute." })
     ).toBeInTheDocument();
 
     // Advance 3 steps (to Step 4 / index 3 where mid = 4 is computed)
@@ -323,11 +323,11 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Pause/i }));
     vi.useRealTimers();
 
-    // Continue to Reflection Summary
+    // Continue to Reflection Summary (dynamically loaded stage)
     fireEvent.click(
       screen.getByRole("button", { name: /Continue to Reflection/i })
     );
-    expect(screen.getByText("Developing")).toBeInTheDocument();
+    expect(await screen.findByText("Developing")).toBeInTheDocument();
     expect(screen.getByText("What You Understood")).toBeInTheDocument();
     expect(screen.getByText("Area for Improvement")).toBeInTheDocument();
     expect(screen.getByText("Next Learning Step")).toBeInTheDocument();
@@ -386,7 +386,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     await user.click(
       screen.getByRole("button", { name: /Continue to Reflection/i })
     );
-    expect(screen.getByText("Getting Started")).toBeInTheDocument();
+    expect(await screen.findByText("Getting Started")).toBeInTheDocument();
     expect(
       screen.getByText("Completed in 1/3 turn(s) · 0/2 hint(s) used")
     ).toBeInTheDocument();
@@ -448,7 +448,9 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     expect(await screen.findByText("Spot on first try!")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "View Reflection" }));
-    expect(screen.getByText("Demonstrated Understanding")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Demonstrated Understanding")
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Completed in 1/3 turn(s) · 0/2 hint(s) used")
     ).toBeInTheDocument();
@@ -456,7 +458,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     // Replay Execution button returns to Execution Lab
     await user.click(screen.getByRole("button", { name: "Replay Execution" }));
     expect(
-      screen.getByRole("heading", { name: "Watch Binary Search execute." })
+      await screen.findByRole("heading", { name: "Watch Binary Search execute." })
     ).toBeInTheDocument();
   });
 
@@ -498,5 +500,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Request failed with status 502");
     expect(screen.getByText("Attempts left: 3/3")).toBeInTheDocument();
+    // Draft input remains preserved on error so student can retry without retyping
+    expect(textarea).toHaveValue("low=0 high=8 mid=4");
   });
 });

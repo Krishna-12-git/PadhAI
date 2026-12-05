@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { PadhAILogoIcon } from "@/components/brand/PadhAILogo";
 import { InteractiveArrayTiles } from "@/components/learning/InteractiveArrayTiles";
 import { BINARY_SEARCH_LESSON, MAX_HINTS, MAX_TURNS } from "@/lib/shared/constants";
@@ -8,11 +18,10 @@ import type { HintNumber, TutorStatus } from "@/types/api";
 import type { ChatTurnMessage } from "@/types/learning";
 
 interface ChallengeStageProps {
-  answer: string;
-  onAnswerChange: (value: string) => void;
-  onSubmitAnswer: () => void;
+  runId: number;
+  onSubmitAnswer: (rawAnswer: string) => Promise<boolean>;
   onShowSolution: () => void;
-  onInsertIndex: (index: number, value: number) => void;
+  onNotifyInsert: (snippet: string) => void;
   onOpenExecutionLab: () => void;
   onOpenReflection: () => void;
   messages: ChatTurnMessage[];
@@ -22,8 +31,157 @@ interface ChallengeStageProps {
   runCompleted: boolean;
   isLoading: boolean;
   error: string | null;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
 }
+
+interface ChallengeComposerHandle {
+  insertSnippet: (snippet: string) => void;
+  focus: () => void;
+}
+
+interface ChallengeComposerProps {
+  runId: number;
+  runCompleted: boolean;
+  isLoading: boolean;
+  onSubmitAnswer: (rawAnswer: string) => Promise<boolean>;
+  onShowSolution: () => void;
+}
+
+const ChallengeComposer = memo(
+  forwardRef<ChallengeComposerHandle, ChallengeComposerProps>(
+    function ChallengeComposer(
+      { runId, runCompleted, isLoading, onSubmitAnswer, onShowSolution },
+      ref
+    ) {
+      const [draft, setDraft] = useState("");
+      const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+      const isMountedRef = useRef(true);
+      const textareaId = useId();
+      const helperId = useId();
+
+      useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+          isMountedRef.current = false;
+        };
+      }, []);
+
+      useEffect(() => {
+        if (runId === 0) return;
+        const timer = setTimeout(() => {
+          textareaRef.current?.focus();
+        }, 60);
+        return () => clearTimeout(timer);
+      }, [runId]);
+
+      useImperativeHandle(
+        ref,
+        () => ({
+          insertSnippet(snippet: string) {
+            setDraft((prev) =>
+              prev.trim().length === 0 ? snippet : `${prev.trimEnd()} ${snippet}`
+            );
+            textareaRef.current?.focus();
+          },
+          focus() {
+            textareaRef.current?.focus();
+          },
+        }),
+        []
+      );
+
+      async function triggerSubmit() {
+        const succeeded = await onSubmitAnswer(draft);
+        if (succeeded && isMountedRef.current) {
+          setDraft("");
+        }
+      }
+
+      function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void triggerSubmit();
+      }
+
+      return (
+        <form
+          onSubmit={handleSubmit}
+          className="editorial-card mt-7 rounded-3xl p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor={textareaId}
+              className="text-sm font-bold text-[var(--text-primary)]"
+            >
+              Your Binary Search Reasoning
+            </label>
+            <span className="font-mono text-xs text-[var(--text-muted)]">
+              {draft.length}/2000
+            </span>
+          </div>
+
+          <p id={helperId} className="mt-1 text-xs text-[var(--text-muted)]">
+            Show each iteration&apos;s <code>low</code>, <code>high</code>,{" "}
+            <code>mid</code>, compared value, and bound update.
+          </p>
+
+          <textarea
+            ref={textareaRef}
+            id={textareaId}
+            name="studentAnswer"
+            rows={4}
+            maxLength={2000}
+            value={draft}
+            disabled={isLoading || runCompleted}
+            aria-describedby={helperId}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                (event.metaKey || event.ctrlKey) &&
+                !event.nativeEvent.isComposing &&
+                !isLoading &&
+                !runCompleted
+              ) {
+                event.preventDefault();
+                void triggerSubmit();
+              }
+            }}
+            placeholder={
+              runCompleted
+                ? "Run completed. Open the Execution Lab or Reflection to continue."
+                : "Example: Start with low=0, high=8, mid=floor((0+8)/2)=4 (value 23 < 31) so low=5..."
+            }
+            className="mt-3 w-full resize-y rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-4 py-3 text-[max(1rem,1em)] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+          />
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={isLoading || runCompleted}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--cta-bg)] px-6 py-2.5 text-sm font-semibold text-[var(--cta-text)] transition-all hover:-translate-y-0.5 hover:bg-[var(--cta-hover)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0"
+              >
+                {isLoading ? "Evaluating..." : "Submit Answer"}
+              </button>
+
+              <button
+                type="button"
+                onClick={onShowSolution}
+                disabled={isLoading || runCompleted}
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-lavender)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Show Solution
+              </button>
+            </div>
+
+            <span className="text-xs text-[var(--text-muted)]">
+              {runCompleted ? "Submission locked" : "Ctrl / ⌘ + Enter to submit"}
+            </span>
+          </div>
+        </form>
+      );
+    }
+  )
+);
 
 const STATUS_STYLE: Record<
   TutorStatus,
@@ -37,11 +195,10 @@ const STATUS_STYLE: Record<
 };
 
 export function ChallengeStage({
-  answer,
-  onAnswerChange,
+  runId,
   onSubmitAnswer,
   onShowSolution,
-  onInsertIndex,
+  onNotifyInsert,
   onOpenExecutionLab,
   onOpenReflection,
   messages,
@@ -51,13 +208,11 @@ export function ChallengeStage({
   runCompleted,
   isLoading,
   error,
-  textareaRef,
 }: ChallengeStageProps) {
   const [showConcept, setShowConcept] = useState(false);
   const conceptId = useId();
-  const textareaId = useId();
-  const helperId = useId();
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<ChallengeComposerHandle | null>(null);
 
   const hasGuidanceStarted =
     messages.length > 0 || isLoading || Boolean(error);
@@ -72,10 +227,15 @@ export function ChallengeStage({
     }
   }, [messages.length, isLoading, error, hasGuidanceStarted]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    onSubmitAnswer();
-  }
+  const handleInsertIndex = useCallback(
+    (index: number, value: number) => {
+      if (runCompleted || isLoading) return;
+      const snippet = `array[${index}] = ${value}`;
+      composerRef.current?.insertSnippet(snippet);
+      onNotifyInsert(snippet);
+    },
+    [runCompleted, isLoading, onNotifyInsert]
+  );
 
   return (
     <section className="mx-auto max-w-4xl px-5 py-10 sm:px-8 sm:py-12">
@@ -156,7 +316,7 @@ export function ChallengeStage({
       <div className="mt-7">
         <InteractiveArrayTiles
           mode="explore"
-          onInsertIndex={onInsertIndex}
+          onInsertIndex={handleInsertIndex}
           disabled={isLoading || runCompleted}
         />
       </div>
@@ -334,83 +494,14 @@ export function ChallengeStage({
         </section>
       ) : null}
 
-      {/* Reasoning Input Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="editorial-card mt-7 rounded-3xl p-5 sm:p-6"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor={textareaId}
-            className="text-sm font-bold text-[var(--text-primary)]"
-          >
-            Your Binary Search Reasoning
-          </label>
-          <span className="font-mono text-xs text-[var(--text-muted)]">
-            {answer.length}/2000
-          </span>
-        </div>
-
-        <p id={helperId} className="mt-1 text-xs text-[var(--text-muted)]">
-          Show each iteration&apos;s <code>low</code>, <code>high</code>,{" "}
-          <code>mid</code>, compared value, and bound update.
-        </p>
-
-        <textarea
-          ref={textareaRef}
-          id={textareaId}
-          name="studentAnswer"
-          rows={4}
-          maxLength={2000}
-          value={answer}
-          disabled={isLoading || runCompleted}
-          aria-describedby={helperId}
-          onChange={(event) => onAnswerChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.metaKey || event.ctrlKey) &&
-              !event.nativeEvent.isComposing &&
-              !isLoading &&
-              !runCompleted
-            ) {
-              event.preventDefault();
-              onSubmitAnswer();
-            }
-          }}
-          placeholder={
-            runCompleted
-              ? "Run completed. Open the Execution Lab or Reflection to continue."
-              : "Example: Start with low=0, high=8, mid=floor((0+8)/2)=4 (value 23 < 31) so low=5..."
-          }
-          className="mt-3 w-full resize-y rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-4 py-3 text-[max(1rem,1em)] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-        />
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={isLoading || runCompleted}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--cta-bg)] px-6 py-2.5 text-sm font-semibold text-[var(--cta-text)] transition-all hover:-translate-y-0.5 hover:bg-[var(--cta-hover)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0"
-            >
-              {isLoading ? "Evaluating..." : "Submit Answer"}
-            </button>
-
-            <button
-              type="button"
-              onClick={onShowSolution}
-              disabled={isLoading || runCompleted}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-lavender)] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Show Solution
-            </button>
-          </div>
-
-          <span className="text-xs text-[var(--text-muted)]">
-            {runCompleted ? "Submission locked" : "Ctrl / ⌘ + Enter to submit"}
-          </span>
-        </div>
-      </form>
+      <ChallengeComposer
+        ref={composerRef}
+        runId={runId}
+        runCompleted={runCompleted}
+        isLoading={isLoading}
+        onSubmitAnswer={onSubmitAnswer}
+        onShowSolution={onShowSolution}
+      />
     </section>
   );
 }

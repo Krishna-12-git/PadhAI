@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DETERMINISTIC_HINTS } from "@/lib/backend/binary-search-problem";
-import { resetServerSession } from "@/lib/backend/limits";
+import {
+  clearBackendStoresForTest,
+  getOrCreateServerSession,
+  MAX_SESSION_ENTRIES,
+  resetServerSession,
+} from "@/lib/backend/limits";
 import type { TutorResponse } from "@/types/api";
 
 const { mockGenerateContent } = vi.hoisted(() => ({
@@ -291,6 +296,31 @@ describe("Next.js API route handlers (/api/health & /api/tutor)", () => {
         })
       );
       expect(turn4.status).toBe(409);
+    });
+
+    it("rejects evicted sessions with 409 rather than resetting active learner counters to 0", async () => {
+      clearBackendStoresForTest();
+      const targetId = trackSession("api-evicted-session");
+      const victim = getOrCreateServerSession(targetId);
+      victim.session.learnerTurns = 2;
+
+      for (let i = 1; i <= MAX_SESSION_ENTRIES; i++) {
+        const s = getOrCreateServerSession(`active-crowd-${i}`);
+        s.session.learnerTurns = 1;
+      }
+
+      const res = await tutorPost(
+        makeJsonRequest({
+          action: "submit",
+          message: "mid=4",
+          session_id: targetId,
+        })
+      );
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.ok).toBe(false);
+      expect(body.error).toContain("Start a new run");
+      clearBackendStoresForTest();
     });
 
     it("allows only 1 hint during a run when Turn 1 used a neutral clarification", async () => {

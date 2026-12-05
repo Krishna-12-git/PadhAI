@@ -1,18 +1,15 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { subscribeLocalStorageEvent } from "@/lib/frontend/local-storage-store";
 
 type ThemeMode = "light" | "dark";
 
+const THEME_STORAGE_KEY = "mindbridge-theme";
 const THEME_EVENT = "mindbridge-theme-change";
 
 function subscribeTheme(callback: () => void): () => void {
-  window.addEventListener(THEME_EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(THEME_EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
+  return subscribeLocalStorageEvent(THEME_EVENT, callback);
 }
 
 function getClientThemeSnapshot(): ThemeMode {
@@ -36,7 +33,7 @@ export function ThemeToggle() {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     try {
-      localStorage.setItem("mindbridge-theme", next);
+      localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
       // Ignore storage failures in restricted contexts.
     }

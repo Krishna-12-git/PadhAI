@@ -102,17 +102,22 @@ function classifyGeminiError(
     );
   }
 
-  if (
+  const errorName = error instanceof Error ? error.name.toLowerCase() : "";
+  const isAbortLike =
+    errorName === "aborterror" ||
+    errorName === "timeouterror" ||
     lower.includes("econnreset") ||
     lower.includes("etimedout") ||
     lower.includes("enotfound") ||
     lower.includes("fetch failed") ||
     lower.includes("network") ||
-    lower.includes("timeout")
-  ) {
+    lower.includes("timeout") ||
+    lower.includes("aborted");
+
+  if (isAbortLike) {
     return new GeminiUpstreamError(
       "network_error",
-      "Fallback notice: Network error reaching Gemini API. No turn was consumed — please retry.",
+      "Fallback notice: Network timeout or connection error reaching Gemini API. No turn was consumed — please retry.",
       502
     );
   }
@@ -165,8 +170,7 @@ function buildEvaluationPrompt(params: {
     params.message.trim().length > 0 ? params.message : "(empty submission)";
 
   return [
-    "Evaluate the student's message strictly against the supplied Binary Search source of truth.",
-    "Detect the language/script of <student_message>. If <student_message> is empty, numeric-only, or code-only, retain the established language from <conversation_history> (defaulting to friendly English if none).",
+    "Evaluate the student's reasoning strictly against the Binary Search source of truth.",
     `Application-enforced current_turn: ${params.currentTurn} of 3`,
     `Application-enforced prior_hints_given: ${params.priorHintsUsed} of 2`,
     `Application-enforced clarifications_remaining: ${clarificationsRemaining}`,
@@ -192,7 +196,12 @@ export async function evaluateBinarySearchAttempt(params: {
   clarificationUsed: boolean;
   history?: TutorHistoryTurn[];
 }): Promise<EvaluationResult> {
-  const { geminiApiKey, geminiModel, isGeminiConfigured } = getServerEnv();
+  const {
+    geminiApiKey,
+    geminiModel,
+    geminiTimeoutMs,
+    isGeminiConfigured,
+  } = getServerEnv();
 
   if (!isGeminiConfigured) {
     throw new GeminiNotConfiguredError();
@@ -209,6 +218,7 @@ export async function evaluateBinarySearchAttempt(params: {
 
   let rawText: string | undefined;
   let lastClassifiedError: GeminiUpstreamError | undefined;
+  const evaluationStartedAt = Date.now();
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -221,6 +231,7 @@ export async function evaluateBinarySearchAttempt(params: {
           responseSchema: GEMINI_TUTOR_RESPONSE_SCHEMA,
           temperature: 0.35,
           maxOutputTokens: 1024,
+          abortSignal: AbortSignal.timeout(geminiTimeoutMs),
         },
       });
       rawText = response.text;
@@ -228,10 +239,11 @@ export async function evaluateBinarySearchAttempt(params: {
       break;
     } catch (error) {
       lastClassifiedError = classifyGeminiError(error, geminiApiKey);
+      const elapsedMs = Date.now() - evaluationStartedAt;
       const isRetryable =
         lastClassifiedError.kind === "network_error" ||
         lastClassifiedError.kind === "provider_failure";
-      if (!isRetryable || attempt > 0) {
+      if (!isRetryable || attempt > 0 || elapsedMs >= geminiTimeoutMs * 0.75) {
         break;
       }
       await new Promise((resolve) =>

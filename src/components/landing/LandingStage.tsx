@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { LandingHeroIllustration } from "@/components/landing/LandingHeroIllustration";
 
 interface LandingStageProps {
@@ -37,7 +38,7 @@ const EXPERIENCE_PILLARS = [
   },
 ] as const;
 
-export function LandingStage({
+export const LandingStage = memo(function LandingStage({
   onStartLearning,
   hasStartedRun,
 }: LandingStageProps) {
@@ -199,4 +200,4 @@ export function LandingStage({
       </section>
     </div>
   );
-}
+});

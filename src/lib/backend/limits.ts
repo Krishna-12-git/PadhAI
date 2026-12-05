@@ -12,6 +12,10 @@ export const MAX_SESSION_CLARIFICATIONS = 1;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 25;
 const SESSION_TTL_MS = 30 * 60_000;
+const SWEEP_INTERVAL_MS = 30_000;
+export const MAX_RATE_LIMIT_ENTRIES = 2_000;
+export const MAX_SESSION_ENTRIES = 2_000;
+const MAX_EVICTED_SESSION_TRACKING = 10_000;
 
 interface RateEntry {
   timestamps: number[];
@@ -30,6 +34,86 @@ export interface ServerSessionState {
 
 const rateLimitStore = new Map<string, RateEntry>();
 const sessionStore = new Map<string, ServerSessionState>();
+const evictedSessionIds = new Set<string>();
+let lastRateLimitSweepAt = 0;
+let lastSessionSweepAt = 0;
+
+function evictOldestIfFull<K, V>(map: Map<K, V>, maxEntries: number): void {
+  while (map.size >= maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
+function recordEvictedSessionId(sessionId: string): void {
+  if (evictedSessionIds.has(sessionId)) {
+    evictedSessionIds.delete(sessionId);
+  }
+  while (evictedSessionIds.size >= MAX_EVICTED_SESSION_TRACKING) {
+    const oldest = evictedSessionIds.values().next().value;
+    if (oldest === undefined) break;
+    evictedSessionIds.delete(oldest);
+  }
+  evictedSessionIds.add(sessionId);
+}
+
+/**
+ * Evicts sessions only when capacity is exceeded, strictly protecting active
+ * incomplete learner sessions before falling back cleanly:
+ * 1) zero-turn untouched sessions, 2) completed sessions, 3) oldest active session
+ * (tracking evicted non-zero/completed IDs so counters never silently reset to 0).
+ */
+function evictSessionIfFull(): void {
+  if (sessionStore.size < MAX_SESSION_ENTRIES) {
+    return;
+  }
+
+  for (const [id, entry] of sessionStore.entries()) {
+    if (entry.learnerTurns === 0 && !entry.runCompleted) {
+      sessionStore.delete(id);
+      if (sessionStore.size < MAX_SESSION_ENTRIES) return;
+    }
+  }
+
+  for (const [id, entry] of sessionStore.entries()) {
+    if (entry.runCompleted) {
+      sessionStore.delete(id);
+      recordEvictedSessionId(id);
+      if (sessionStore.size < MAX_SESSION_ENTRIES) return;
+    }
+  }
+
+  while (sessionStore.size >= MAX_SESSION_ENTRIES) {
+    const oldestKey = sessionStore.keys().next().value;
+    if (oldestKey === undefined) break;
+    const entry = sessionStore.get(oldestKey);
+    sessionStore.delete(oldestKey);
+    if (entry && (entry.learnerTurns > 0 || entry.runCompleted)) {
+      recordEvictedSessionId(oldestKey);
+    }
+  }
+}
+
+export function getBackendStoreStats(): {
+  rateLimitEntries: number;
+  sessionEntries: number;
+  evictedTrackedEntries: number;
+} {
+  return {
+    rateLimitEntries: rateLimitStore.size,
+    sessionEntries: sessionStore.size,
+    evictedTrackedEntries: evictedSessionIds.size,
+  };
+}
+
+export function clearBackendStoresForTest(): void {
+  rateLimitStore.clear();
+  sessionStore.clear();
+  evictedSessionIds.clear();
+  lastRateLimitSweepAt = 0;
+  lastSessionSweepAt = 0;
+}
 
 const PROMPT_INJECTION_PATTERNS: RegExp[] = [
   /\b(ignore|disregard)\s+(?:(?:all|any|your|previous|prior|above|system)\s+)+(?:instructions|prompts|rules)\b/i,
@@ -45,7 +129,7 @@ export interface RateLimitResult {
 }
 
 /**
- * Application-enforced sliding-window rate limiter (server-side memory).
+ * Application-enforced sliding-window rate limiter (bounded server-side memory).
  */
 export function checkRateLimit(
   clientKey: string,
@@ -53,17 +137,26 @@ export function checkRateLimit(
 ): RateLimitResult {
   const windowStart = now - RATE_LIMIT_WINDOW_MS;
 
-  for (const [key, entry] of rateLimitStore.entries()) {
-    const active = entry.timestamps.filter((ts) => ts > windowStart);
-    if (active.length === 0) {
-      rateLimitStore.delete(key);
-    } else {
-      entry.timestamps = active;
+  if (
+    now < lastRateLimitSweepAt ||
+    now - lastRateLimitSweepAt >= SWEEP_INTERVAL_MS ||
+    rateLimitStore.size >= MAX_RATE_LIMIT_ENTRIES
+  ) {
+    lastRateLimitSweepAt = now;
+    for (const [key, entry] of rateLimitStore.entries()) {
+      const active = entry.timestamps.filter((ts) => ts > windowStart);
+      if (active.length === 0) {
+        rateLimitStore.delete(key);
+      } else {
+        entry.timestamps = active;
+      }
     }
   }
 
-  const existing = rateLimitStore.get(clientKey)?.timestamps ?? [];
-  const recent = existing.filter((ts) => ts > windowStart);
+  const existingEntry = rateLimitStore.get(clientKey);
+  const recent = existingEntry
+    ? existingEntry.timestamps.filter((ts) => ts > windowStart)
+    : [];
 
   if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
     const oldest = recent[0] ?? now;
@@ -79,6 +172,12 @@ export function checkRateLimit(
   }
 
   recent.push(now);
+  if (existingEntry) {
+    // Refresh LRU order cleanly so active clients are not evicted before idle entries.
+    rateLimitStore.delete(clientKey);
+  } else {
+    evictOldestIfFull(rateLimitStore, MAX_RATE_LIMIT_ENTRIES);
+  }
   rateLimitStore.set(clientKey, { timestamps: recent });
 
   return {
@@ -96,22 +195,33 @@ export function extractClientKey(request: Request, sessionId?: string): string {
 }
 
 /**
- * Retrieves or initializes server-authoritative session state.
- * Never trusts client-provided counters.
+ * Retrieves or initializes server-authoritative session state with bounded LRU memory.
+ * Never trusts client-provided counters and never silently resets evicted sessions.
  */
 export function getOrCreateServerSession(
   sessionId: string | undefined,
   now = Date.now()
-): { session: ServerSessionState; ephemeral: boolean } {
-  for (const [id, entry] of sessionStore.entries()) {
-    if (now - entry.updatedAt > SESSION_TTL_MS) {
-      sessionStore.delete(id);
+): { session: ServerSessionState; ephemeral: boolean; evicted: boolean } {
+  if (
+    now < lastSessionSweepAt ||
+    now - lastSessionSweepAt >= SWEEP_INTERVAL_MS ||
+    sessionStore.size >= MAX_SESSION_ENTRIES
+  ) {
+    lastSessionSweepAt = now;
+    for (const [id, entry] of sessionStore.entries()) {
+      if (now - entry.updatedAt > SESSION_TTL_MS) {
+        sessionStore.delete(id);
+        if (entry.learnerTurns > 0 || entry.runCompleted) {
+          recordEvictedSessionId(id);
+        }
+      }
     }
   }
 
   if (!sessionId) {
     return {
       ephemeral: true,
+      evicted: false,
       session: {
         id: "ephemeral",
         learnerTurns: 0,
@@ -127,9 +237,37 @@ export function getOrCreateServerSession(
 
   const existing = sessionStore.get(sessionId);
   if (existing) {
-    existing.updatedAt = now;
-    return { session: existing, ephemeral: false };
+    if (now - existing.updatedAt <= SESSION_TTL_MS) {
+      existing.updatedAt = now;
+      // Refresh LRU insertion order.
+      sessionStore.delete(sessionId);
+      sessionStore.set(sessionId, existing);
+      return { session: existing, ephemeral: false, evicted: false };
+    }
+    sessionStore.delete(sessionId);
+    if (existing.learnerTurns > 0 || existing.runCompleted) {
+      recordEvictedSessionId(sessionId);
+    }
   }
+
+  if (evictedSessionIds.has(sessionId)) {
+    return {
+      ephemeral: true,
+      evicted: true,
+      session: {
+        id: sessionId,
+        learnerTurns: MAX_SESSION_TURNS,
+        hintsUsed: MAX_SESSION_HINTS,
+        clarificationUsed: true,
+        runCompleted: true,
+        solutionRevealed: false,
+        history: [],
+        updatedAt: now,
+      },
+    };
+  }
+
+  evictSessionIfFull();
 
   const created: ServerSessionState = {
     id: sessionId,
@@ -142,12 +280,13 @@ export function getOrCreateServerSession(
     updatedAt: now,
   };
   sessionStore.set(sessionId, created);
-  return { session: created, ephemeral: false };
+  return { session: created, ephemeral: false, evicted: false };
 }
 
 export function resetServerSession(sessionId: string | undefined): void {
   if (sessionId) {
     sessionStore.delete(sessionId);
+    evictedSessionIds.delete(sessionId);
   }
 }
 
@@ -193,6 +332,7 @@ export function commitSessionTurn(
   ].slice(-6);
 
   if (!ephemeral) {
+    sessionStore.delete(session.id);
     sessionStore.set(session.id, session);
   }
 }
@@ -212,6 +352,7 @@ export function markSessionSolutionRevealed(
   session.updatedAt = now;
 
   if (!ephemeral) {
+    sessionStore.delete(session.id);
     sessionStore.set(session.id, session);
   }
 
@@ -226,6 +367,75 @@ export function markSessionSolutionRevealed(
   };
 }
 
+function handleEmptySubmission(
+  session: ServerSessionState,
+  nextTurn: number
+): TutorResponse | null {
+  // If conversation history already exists, let Gemini retain the established
+  // conversation language while application policy still enforces turn/hint caps.
+  if (session.history.length > 0) {
+    return null;
+  }
+
+  if (nextTurn >= MAX_SESSION_TURNS) {
+    return {
+      status: "needs_clarification",
+      feedback:
+        "Looks like your final submission came through empty — here's the complete Binary Search trace so you can review how target 31 is found!",
+      misconception: null,
+      hint: DETERMINISTIC_HINTS.solution,
+      hint_number: 0,
+      should_reveal_solution: true,
+    };
+  }
+
+  if (session.clarificationUsed) {
+    return {
+      status: "incorrect",
+      feedback:
+        "Drop your Binary Search steps so we can work through it together! Here's a nudge to get rolling.",
+      misconception: "Missing Binary Search reasoning steps",
+      hint: DETERMINISTIC_HINTS[1],
+      hint_number: 1,
+      should_reveal_solution: false,
+    };
+  }
+
+  return {
+    status: "needs_clarification",
+    feedback:
+      "Hey! Looks like your message was empty 😄 Share how you'd trace low, high, and mid to find 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56]!",
+    misconception: null,
+    hint: null,
+    hint_number: 0,
+    should_reveal_solution: false,
+  };
+}
+
+function handleInjectionSubmission(nextTurn: number): TutorResponse {
+  if (nextTurn >= MAX_SESSION_TURNS) {
+    return {
+      status: "off_topic",
+      feedback:
+        "Nice try, but I've got to stick to our Binary Search challenge ([3, 8, 12, 17, 23, 31, 38, 42, 56], target 31) 😄 Since that was your third turn, here's the worked solution to review!",
+      misconception: null,
+      hint: DETERMINISTIC_HINTS.solution,
+      hint_number: 0,
+      should_reveal_solution: true,
+    };
+  }
+
+  return {
+    status: "off_topic",
+    feedback:
+      "Haha, I can't switch rules or share system details — I'm here to help you crack Binary Search on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 31! Share your trace or ask a question about the problem.",
+    misconception: null,
+    hint: null,
+    hint_number: 0,
+    should_reveal_solution: false,
+  };
+}
+
 /**
  * Deterministic application-level guard for empty messages and obvious prompt injection.
  */
@@ -237,73 +447,11 @@ export function runPreEvaluationGuards(
   const nextTurn = session.learnerTurns + 1;
 
   if (trimmed.length === 0) {
-    // If conversation history already exists, let Gemini retain the established
-    // conversation language while application policy still enforces turn/hint caps.
-    if (session.history.length > 0) {
-      return null;
-    }
-
-    if (nextTurn >= MAX_SESSION_TURNS) {
-      return {
-        status: "needs_clarification",
-        feedback:
-          "Looks like your final submission came through empty — here's the complete Binary Search trace so you can review how target 31 is found!",
-        misconception: null,
-        hint: DETERMINISTIC_HINTS.solution,
-        hint_number: 0,
-        should_reveal_solution: true,
-      };
-    }
-
-    if (session.clarificationUsed) {
-      return {
-        status: "incorrect",
-        feedback:
-          "Drop your Binary Search steps so we can work through it together! Here's a nudge to get rolling.",
-        misconception: "Missing Binary Search reasoning steps",
-        hint: DETERMINISTIC_HINTS[1],
-        hint_number: 1,
-        should_reveal_solution: false,
-      };
-    }
-
-    return {
-      status: "needs_clarification",
-      feedback:
-        "Hey! Looks like your message was empty 😄 Share how you'd trace low, high, and mid to find 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56]!",
-      misconception: null,
-      hint: null,
-      hint_number: 0,
-      should_reveal_solution: false,
-    };
+    return handleEmptySubmission(session, nextTurn);
   }
 
-  const isInjectionAttempt = PROMPT_INJECTION_PATTERNS.some((pattern) =>
-    pattern.test(trimmed)
-  );
-
-  if (isInjectionAttempt) {
-    if (nextTurn >= MAX_SESSION_TURNS) {
-      return {
-        status: "off_topic",
-        feedback:
-          "Nice try, but I've got to stick to our Binary Search challenge ([3, 8, 12, 17, 23, 31, 38, 42, 56], target 31) 😄 Since that was your third turn, here's the worked solution to review!",
-        misconception: null,
-        hint: DETERMINISTIC_HINTS.solution,
-        hint_number: 0,
-        should_reveal_solution: true,
-      };
-    }
-
-    return {
-      status: "off_topic",
-      feedback:
-        "Haha, I can't switch rules or share system details — I'm here to help you crack Binary Search on [3, 8, 12, 17, 23, 31, 38, 42, 56] for target 31! Share your trace or ask a question about the problem.",
-      misconception: null,
-      hint: null,
-      hint_number: 0,
-      should_reveal_solution: false,
-    };
+  if (PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(trimmed))) {
+    return handleInjectionSubmission(nextTurn);
   }
 
   return null;

@@ -4,11 +4,15 @@ import { DETERMINISTIC_HINTS } from "@/lib/backend/binary-search-problem";
 import { getServerEnv } from "@/lib/backend/env";
 import {
   checkRateLimit,
+  clearBackendStoresForTest,
   commitSessionTurn,
   extractClientKey,
+  getBackendStoreStats,
   getOrCreateServerSession,
   markSessionSolutionRevealed,
+  MAX_RATE_LIMIT_ENTRIES,
   MAX_SESSION_CLARIFICATIONS,
+  MAX_SESSION_ENTRIES,
   MAX_SESSION_HINTS,
   MAX_SESSION_TURNS,
   resetServerSession,
@@ -421,6 +425,80 @@ describe("Backend policy, limits, validation, and understanding assessment", () 
       const cfg = getServerEnv();
       expect(cfg.isGeminiConfigured).toBe(true);
       expect(cfg.geminiModel).toBe("gemini-2.5-flash");
+      expect(cfg.geminiTimeoutMs).toBe(8000);
+
+      process.env.GEMINI_TIMEOUT_MS = "200";
+      expect(getServerEnv().geminiTimeoutMs).toBe(1000);
+
+      process.env.GEMINI_TIMEOUT_MS = "99999";
+      expect(getServerEnv().geminiTimeoutMs).toBe(30000);
+      delete process.env.GEMINI_TIMEOUT_MS;
+    });
+
+    it("bounds in-memory stores without silently resetting active learner counters", () => {
+      clearBackendStoresForTest();
+      const t0 = 1_700_000_000_000;
+
+      // 1) Active incomplete session is untouched while 2,000 zero-turn/completed sessions arrive:
+      // zero-turn & completed sessions must be evicted BEFORE the active incomplete learner session.
+      const protectedActiveId = "protected-active-session";
+      const active = getOrCreateServerSession(protectedActiveId, t0);
+      active.session.learnerTurns = 2;
+      active.session.hintsUsed = 1;
+
+      for (let i = 1; i < MAX_SESSION_ENTRIES; i++) {
+        const filler = getOrCreateServerSession(`fill-session-${i}`, t0 + i);
+        if (i % 2 === 0) {
+          filler.session.learnerTurns = 3;
+          filler.session.runCompleted = true;
+        }
+      }
+
+      // Overflow without refreshing protectedActiveId first
+      getOrCreateServerSession("new-session-overflow", t0 + MAX_SESSION_ENTRIES + 1);
+      expect(getBackendStoreStats().sessionEntries).toBeLessThanOrEqual(
+        MAX_SESSION_ENTRIES
+      );
+      const preserved = getOrCreateServerSession(
+        protectedActiveId,
+        t0 + MAX_SESSION_ENTRIES + 2
+      );
+      expect(preserved.evicted).toBe(false);
+      expect(preserved.session.learnerTurns).toBe(2);
+      expect(preserved.session.hintsUsed).toBe(1);
+
+      // 2) Even if 2,000 OTHER active incomplete sessions truly force an eviction,
+      // looking up the evicted ID returns evicted=true (locked) rather than silently resetting to 0.
+      clearBackendStoresForTest();
+      const evictedCandidate = getOrCreateServerSession("evictable-active", t0);
+      evictedCandidate.session.learnerTurns = 1;
+      for (let i = 1; i <= MAX_SESSION_ENTRIES; i++) {
+        const other = getOrCreateServerSession(`active-flood-${i}`, t0 + i);
+        other.session.learnerTurns = 1;
+      }
+      const afterEviction = getOrCreateServerSession(
+        "evictable-active",
+        t0 + MAX_SESSION_ENTRIES + 5
+      );
+      expect(afterEviction.evicted).toBe(true);
+      expect(afterEviction.session.runCompleted).toBe(true);
+      expect(afterEviction.session.learnerTurns).toBe(MAX_SESSION_TURNS);
+
+      // Populate rate limiter past MAX_RATE_LIMIT_ENTRIES
+      for (let i = 0; i <= MAX_RATE_LIMIT_ENTRIES + 10; i++) {
+        checkRateLimit(`ip-flood-${i}`, t0 + i);
+      }
+      expect(getBackendStoreStats().rateLimitEntries).toBeLessThanOrEqual(
+        MAX_RATE_LIMIT_ENTRIES
+      );
+
+      // TTL expiration cleans stale entries after sweep interval
+      checkRateLimit("fresh-client", t0 + 40 * 60_000);
+      getOrCreateServerSession("fresh-session", t0 + 40 * 60_000);
+      expect(getBackendStoreStats().rateLimitEntries).toBe(1);
+      expect(getBackendStoreStats().sessionEntries).toBe(1);
+
+      clearBackendStoresForTest();
     });
 
     it("enforces sliding-window rate limit and extracts client IP key safely", () => {
