@@ -1,0 +1,47 @@
+name: PadhAI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Test, Coverage & Build
+    runs-on: ubuntu-latest
+
+    env:
+      CI: true
+      NEXT_TELEMETRY_DISABLED: 1
+      # Placeholder-only env ensures builds and mocked tests require no real credentials.
+      GEMINI_API_KEY: your_gemini_api_key_here
+      NEXT_PUBLIC_APP_NAME: PadhAI
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Run test suite with coverage
+        run: npm run test:coverage
+
+      - name: Build production Next.js bundle
+        run: npm run build
