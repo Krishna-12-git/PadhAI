@@ -122,6 +122,7 @@ export async function POST(request: Request) {
       message: input.message,
       initialMessageIsCandidate: !previous && !input.problem && !input.preset,
       learnerCodeUpdated: updatedCode !== undefined,
+      executionDiagnostics: input.execution_context,
     } : undefined;
     const output = await runCodingTutor(input.action, context, turn);
     if (!output) return jsonError("The tutor returned an unusable reply. Please retry.", 502);

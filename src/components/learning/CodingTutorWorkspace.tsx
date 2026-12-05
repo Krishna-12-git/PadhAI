@@ -165,6 +165,7 @@ export function CodingTutorWorkspace() {
             action, session_id, message,
             ...(submittedCode.trim() ? { code: submittedCode } : {}),
             ...(fromEditor ? { code_language: fromEditor.language } : {}),
+            ...(fromEditor?.executionContext ? { execution_context: fromEditor.executionContext } : {}),
             ...(preset && !fromEditor ? { preset: "binary-search-31" } : {}),
             ...(context.active ? { expect_active: true } : {}),
           }

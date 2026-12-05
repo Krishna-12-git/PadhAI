@@ -3,12 +3,15 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CODE_LANGUAGES, CODE_LANGUAGE_IDS, type CodeLanguage } from "@/lib/shared/code-languages";
+import type { TutorExecutionContext } from "@/lib/shared/execution-contract";
+import { ExecutionPanel } from "./ExecutionPanel";
 import { CodeMirrorSurface } from "./CodeMirrorSurface";
 
 export interface EditorDiscussion {
   message: string;
   code: string;
   language: CodeLanguage;
+  executionContext?: TutorExecutionContext;
 }
 
 export interface TutorCodeInsertion {
@@ -168,5 +171,6 @@ export function CodingEditorPanel({
         </button>
       </div>
     </form>
+    <ExecutionPanel key={scope} source={source} language={language} canDiscuss={!busy && !previousScope} onDiscuss={onDiscuss} />
   </section>;
 }

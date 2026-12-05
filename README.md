@@ -336,3 +336,118 @@ For a future compiler phase, the editor already exposes a bounded source and
 language snapshot. A separate execution API can accept that snapshot and
 return structured execution results from an isolated worker without altering
 the tutor contract or the scripted Binary Search Lab.
+
+## Phase 3 code execution
+
+**Run Code** sends the current source, language, and optional multiline stdin
+to `POST /api/execute`. The editor retains only the most recent result. A
+changed source, input, or language marks that result as earlier and disables
+sharing. A topic switch or New Conversation discards the local result and
+ends local waiting. **Stop waiting** does the same for a pending request
+without claiming to cancel the remote job. Copy and Clear Output are local
+actions. **Discuss Execution Result** explicitly sends the matching source
+and up to 2,400 characters from each nonempty output field to the tutor
+in Discussion Mode. Diagnostics are structured, untrusted data for that turn and
+are excluded from retained conversation history. Stdin is excluded from the tutor request as a field,
+although program output can echo it. Get Solution remains a separate action.
+
+### Provider and setup
+
+The adapter targets an operator-controlled **Judge0 CE** deployment. It uses
+the asynchronous submission API and checks that anonymous authentication
+is rejected, the configured credential is accepted, networking is disabled,
+and the runtime matches before sending source. Self-hosted Judge0 CE is GPLv3 and
+has no per-call API subscription fee; hosting and operating a separate Linux
+worker still cost money. The official hosted pricing page and RapidAPI
+listing describe separate paid or usage-billed plans. Public demos and
+marketplace origins are outside this adapter's setup. Piston is a credible
+MIT-licensed self-hosted option with Isolate and resource limits; its public
+service requires approval for qualifying non-commercial educational projects.
+Its synchronous execution interface would need a separate adapter.
+[Judge0 API and license](https://ce.judge0.com/) ·
+[Judge0 releases and security fixes](https://github.com/judge0/judge0/releases) ·
+[Judge0 hosted pricing](https://judge0.com/) ·
+[RapidAPI prices](https://rapidapi.com/judge0-official/api/judge0-ce/pricing) ·
+[Piston API and isolation](https://github.com/engineer-man/piston)
+
+Execution starts disabled. To enable it, an operator needs a patched,
+authenticated, private Judge0 CE service on a dedicated worker host. Use a
+current patched release or compatible distribution, review its security
+advisories, keep worker and API configuration consistent, and confirm the
+runtime catalog below. The adapter requires the listed IDs and names.
+Stock installations may expose different versions and will fail closed for
+mismatched entries. The published catalog identifies the contract; this app
+does not submit programs there. [Official runtime catalog](https://ce.judge0.com/languages)
+
+| Language | Judge0 ID | Runtime |
+| --- | ---: | --- |
+| C | 103 | GCC 14.1.0 |
+| C++ | 105 | GCC 14.1.0 |
+| Java | 91 | JDK 17.0.6 (`Main` entry class) |
+| Python | 113 | Python 3.14.0 |
+| JavaScript | 102 | Node.js 22.08.0 |
+
+Set `JUDGE0_URL` to the trusted HTTPS origin and `JUDGE0_AUTH_TOKEN` to the
+provider's server-side credential. Local development alone allows HTTP on
+loopback. Keep the API behind authentication and network controls, require
+`allow_enable_network=false` and `enable_network=false`, keep the worker off
+sensitive networks and mounts, block worker egress with infrastructure
+controls, and restrict the service to the required catalog. Disable additional
+files, callbacks, compiler flags and command-line customization on the service
+where supported. Validate the sandbox and the five runtimes on the actual
+deployment before making execution public. Treat the worker as disposable
+and keep application secrets outside it. Judge0 uses Linux Isolate; the
+application's preflight checks the API configuration, not host isolation.
+[Judge0 worker implementation](https://github.com/judge0/judge0/blob/v1.13.1/app/jobs/isolate_job.rb)
+
+### Development infrastructure findings
+
+The official CE 1.13.1 deployment targets Linux and its published Compose
+stack uses privileged services. Docker Hub's CE 1.13.1 image metadata lists
+Linux amd64 only. Docker Desktop on Apple Silicon runs Linux
+containers in a VM, and x86 emulation does not establish that Isolate and
+its cgroups enforce limits. The stock release seeds older runtimes than
+this app's catalog, including Node.js 12 and Python 3.8. A stock install is
+therefore not a complete setup for PadhAI. Avoid hosting the worker beside
+personal files, credentials, or production applications.
+
+The lowest-cost path is to reuse an isolated x86-64 Linux host with a
+compatible authenticated Judge0 deployment and the required runtime catalog.
+A small disposable x86-64 VPS is an option when approved, but it still needs
+deployment and maintenance. Managed Judge0 removes part of that work but
+requires confirming price, runtime catalog, and authentication and network
+controls with the service. Piston needs a new adapter and also uses a
+privileged Linux sandbox in its documented container setup.
+[Official Compose requirements](https://github.com/judge0/judge0/blob/v1.13.1/docker-compose.yml) ·
+[Stock runtime seed](https://github.com/judge0/judge0/blob/v1.13.1/db/languages/active.rb) ·
+[Docker on Apple Silicon](https://docs.docker.com/desktop/features/vmm/)
+
+### Limits and deployment
+
+The JSON body must arrive within four seconds and is capped at 160 KiB, the source at 16,000 UTF-16 code units, and
+stdin at 8,000. Upstream bodies are capped at 1 MiB. Each returned text field
+is capped at 12,000 code units and carries a truncation indicator if shortened.
+Judge0 receives a single run with 3 CPU seconds, 6 wall seconds, 256,000 KB of
+aggregate runtime memory, 32 processes/threads and 128 KB per file. Compile
+limits are controlled separately by the Judge0 worker. The HTTP deadline is
+20 seconds with up to 15 status reads at one-second intervals. The adapter
+only submits once per request. Time, memory and exit code display only when
+reported. Judge0 CE does not provide a distinct memory-limit status in its
+standard status catalog, so memory errors with generic provider statuses stay
+classified as runtime errors.
+
+Limits apply per application process: at most three concurrent requests,
+20 starts per minute overall and five per client per minute. On Vercel the
+client scope uses its forwarding header; other environments share the
+five-start bucket. Completed request IDs are remembered for two minutes
+and identical in-flight snapshots are deduplicated per client scope. An ambiguous
+submission keeps its fingerprint blocked for two minutes to prevent an immediate
+retry with a different run ID. This
+is unauthenticated and does not enforce distributed limits; use authenticated
+traffic, a distributed quota and a provider-side queue/cost cap before public
+deployment. The Next.js route uses the Node.js runtime and a 25-second maximum
+duration; Vercel must be able to reach the separate provider. Queue latency
+and worker uptime depend on the actual deployment. Credentials stay on the
+server, provider failures are normalized, output is rendered as text, and
+the application never executes the program itself.
+[Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration)
