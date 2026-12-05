@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import HomePage from "@/app/page";
+import type { CodingTutorRequest } from "@/lib/backend/coding-tutor-contract";
+
+const solution = {
+  mode: "solution", approach: "Track items in a set.",
+  source_code: "def add(item):\n    seen.add(item)",
+  explanation: ["Start with an empty set.", "Record each item."],
+  dry_run: "For [1, 1], the set is {1}.",
+  time_complexity: "O(n)", space_complexity: "O(n)",
+  edge_cases: ["An empty list returns no duplicates."],
+};
+
+function discussion(
+  reply: Partial<{ feedback: string; hint: string | null; snippet: string | null }> = {},
+  context: { active?: boolean; topic?: string; preset?: boolean; switched?: boolean } = {}
+) {
+  return Response.json({ mode: "discussion", feedback: "Bhai, try a smaller example.", hint: null, snippet: null, ...reply }, {
+    headers: {
+      "X-PadhAI-Active-Problem": String(context.active ?? true),
+      ...(context.topic ? { "X-PadhAI-Topic": encodeURIComponent(context.topic) } : {}),
+      ...(context.preset ? { "X-PadhAI-Preset": "binary-search-31" } : {}),
+      ...(context.switched ? { "X-PadhAI-Topic-Switched": "true" } : {}),
+    },
+  });
+}
+
+function mockTutor(handle: (input: CodingTutorRequest, signal?: AbortSignal | null) => Response | Promise<Response>) {
+  const calls: CodingTutorRequest[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+    if (url === "/api/health") return Response.json({
+      ok: true, status: "ok", service: "PadhAI", timestamp: "2026-12-06",
+      gemini: { configured: true, model: "test", phase: "active" },
+    });
+    expect(url).toBe("/api/tutor/v2");
+    const input = JSON.parse(String(options?.body)) as CodingTutorRequest;
+    calls.push(input);
+    return handle(input, options?.signal);
+  });
+  return calls;
+}
+
+async function start() {
+  const user = userEvent.setup();
+  render(<HomePage />);
+  await user.click(screen.getByRole("button", { name: /Start Learning/ }));
+  await screen.findByRole("heading", { name: "Coding Tutor" });
+  return user;
+}
+
+const message = () => screen.getByRole("textbox", { name: "Your message" });
+const send = () => screen.getByRole("button", { name: "Send message" });
+const getSolution = () => screen.getByRole("button", { name: "Get Solution" });
+
+async function discuss(text: string) {
+  fireEvent.change(message(), { target: { value: text } });
+  fireEvent.click(send());
+  await waitFor(() => expect(message()).toHaveValue(""));
+}
+
+describe("Phase 1B Coding Tutor workspace", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute("data-theme");
+  });
+
+  it("sends arbitrary multiline questions and code, keeps hints available and never infers solution mode", async () => {
+    const calls = mockTutor(() => discussion({
+      feedback: "Kaunsa item pehle aata hai?",
+      hint: "Try two elements.",
+      snippet: "print(queue[0])",
+    }));
+    const user = await start();
+    expect(getSolution()).toBeDisabled();
+    const question = "Why does my Python queue skip the first item?\nHere is what I expect.";
+    fireEvent.change(message(), { target: { value: question } });
+    await user.click(screen.getByText("Attach source code"));
+    const code = "def check(queue):\n    return queue[0]";
+    fireEvent.change(screen.getByRole("textbox", { name: "Source code to share" }), { target: { value: code } });
+    await user.click(send());
+    expect(await screen.findByText("Kaunsa item pehle aata hai?")).toBeInTheDocument();
+    expect(calls[0]).toEqual({
+      action: "discuss", session_id: expect.stringMatching(/^[\da-f-]{14}4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i),
+      message: question, code,
+    });
+    for (const input of ["Can you clarify?", "Another hint please", "I still need a hint", "Give me the complete solution"]) {
+      await discuss(input);
+    }
+    expect(calls).toHaveLength(5);
+    expect(calls.slice(1).every((call) => call.action === "discuss" && call.expect_active)).toBe(true);
+    expect(screen.getAllByText("Try two elements.")).toHaveLength(5);
+    expect(screen.queryByRole("heading", { name: "Worked solution" })).not.toBeInTheDocument();
+    const snippet = screen.getAllByLabelText("Illustrative code")[0];
+    await user.click(within(snippet.parentElement!).getByRole("button", { name: "Copy code" }));
+    expect(await navigator.clipboard.readText()).toBe("print(queue[0])");
+  });
+
+  it("renders the explicit worked solution as inert text and keeps the same session for follow-up", async () => {
+    const calls = mockTutor((input) => input.action === "get_solution"
+      ? Response.json({ ...solution, approach: "<img src=x onerror=alert(1)>" })
+      : discussion());
+    const user = await start();
+    await discuss("How do sets help find duplicates?");
+    await user.click(getSolution());
+    const heading = await screen.findByRole("heading", { name: "Worked solution" });
+    const card = within(heading.closest("article")!);
+    for (const label of ["Approach", "Step-by-step explanation", "Example dry run", "Time complexity", "Space complexity", "Edge cases"]) {
+      expect(card.getByText(label)).toBeInTheDocument();
+    }
+    expect(card.getByText(solution.source_code, { normalizer: (value) => value })).toBeInTheDocument();
+    expect(card.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(heading.closest("article")?.querySelector("img")).toBeNull();
+    await discuss("Why is the space complexity linear?");
+    expect(calls.map((input) => input.action)).toEqual(["discuss", "get_solution", "discuss"]);
+    expect(new Set(calls.map((input) => input.session_id)).size).toBe(1);
+  });
+
+  it("uses server topic metadata for casual turns, preset visualization, and topic changes", async () => {
+    const calls = mockTutor((input) => {
+      if (input.action === "get_solution") return Response.json(solution);
+      if (input.action === "reset") return Response.json({ ok: true, reset: true });
+      if (input.action === "discuss" && input.preset) return discussion({}, { preset: true, topic: "Binary Search" });
+      if (input.action === "discuss" && input.message === "Movie recommendations?") {
+        return discussion({ feedback: "Let’s return to binary search." }, { preset: true, topic: "Binary Search" });
+      }
+      if (input.action === "discuss" && input.message.startsWith("Switch")) {
+        return discussion({ feedback: "Let’s talk about borrowing." }, { switched: true, topic: "Rust ownership" });
+      }
+      return discussion({ feedback: "Tell me what you’d like to learn about coding." }, { active: false });
+    });
+    const user = await start();
+    await discuss("How was your weekend?");
+    expect(getSolution()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "New Conversation" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Practice Binary Search" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Practice Binary Search" }));
+    expect(screen.queryByRole("button", { name: "Open Execution Lab" })).not.toBeInTheDocument();
+    await user.click(send());
+    const lab = await screen.findByRole("button", { name: "Open Execution Lab" });
+    expect(calls.at(-1)).toMatchObject({ action: "discuss", preset: "binary-search-31" });
+    await discuss("Movie recommendations?");
+    expect(screen.getByText("Let’s return to binary search.")).toBeInTheDocument();
+    expect(lab).toBeEnabled();
+    await user.click(getSolution());
+    expect(await screen.findByRole("heading", { name: "Worked solution" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Watch Binary Search/ })).not.toBeInTheDocument();
+    await user.click(lab);
+    expect(await screen.findByText(/The lab does not run submitted code/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Back to Conversation/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Python" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Back to Conversation/ }));
+    await discuss("Switch to Rust ownership.");
+    expect(screen.getByText("Rust ownership")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Execution Lab" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Worked solution" })).not.toBeInTheDocument();
+  });
+
+  it("preserves failed drafts for expiration, rate limits, invalid payloads and network failures", async () => {
+    let failure = 0;
+    mockTutor((input) => {
+      if (input.action === "reset") return Response.json({ ok: true, reset: true });
+      failure++;
+      if (failure === 1) return Response.json({ ok: false, error: "Rate limited." }, { status: 429, headers: { "Retry-After": "1" } });
+      if (failure === 2) throw new TypeError("Failed to fetch");
+      if (failure === 3) return Response.json(solution);
+      if (failure === 4) return Response.json({ ok: false, error: "Provider unavailable." }, { status: 502 });
+      if (failure === 5) return Response.json({ ok: false, error: "A tutor request is already in progress." }, { status: 409 });
+      return Response.json({ ok: false, error: "Session expired. Start a new conversation." }, {
+        status: 409, headers: { "X-PadhAI-Session-Unavailable": "true" },
+      });
+    });
+    const user = await start();
+    const draft = "Explain BFS\nwith an example.";
+    fireEvent.change(message(), { target: { value: draft } });
+    fireEvent.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Rate limited");
+    expect(send()).toBeDisabled();
+    expect(message()).toHaveValue(draft);
+    await waitFor(() => expect(send()).toBeEnabled(), { timeout: 2000 });
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("connection was interrupted"));
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("invalid reply"));
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Provider unavailable"));
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("already in progress"));
+    expect(send()).toBeEnabled();
+    fireEvent.click(send());
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Session expired"));
+    expect(message()).toHaveValue(draft);
+    expect(send()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "New Conversation" }));
+    await waitFor(() => expect(send()).toBeEnabled());
+    expect(message()).toHaveValue(draft);
+  });
+
+  it("prevents duplicate submissions and ignores old responses even when fetch ignores abort", async () => {
+    let resolveOld!: (response: Response) => void;
+    let oldSignal: AbortSignal | null | undefined;
+    const calls = mockTutor((input, signal) => {
+      if (input.action === "reset") return Response.json({ ok: true, reset: true });
+      if (input.action === "discuss" && input.message === "Old question") {
+        oldSignal = signal;
+        return new Promise((resolve) => { resolveOld = resolve; });
+      }
+      return discussion({ feedback: "Fresh reply." });
+    });
+    const user = await start();
+    fireEvent.change(message(), { target: { value: "Old question" } });
+    const form = send().closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(calls).toHaveLength(1);
+    expect(send()).toBeDisabled();
+    expect(screen.getByText("PadhAI is thinking…")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New Conversation" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New Conversation" })).toBeEnabled());
+    expect(oldSignal?.aborted).toBe(true);
+    expect(calls[1]).toEqual({ action: "reset", session_id: calls[0].session_id });
+    await discuss("Fresh question");
+    expect(calls[2].session_id).not.toBe(calls[0].session_id);
+    await act(async () => resolveOld(discussion({ feedback: "Stale reply." })));
+    expect(screen.getByText("Fresh reply.")).toBeInTheDocument();
+    expect(screen.queryByText("Stale reply.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Old question")).not.toBeInTheDocument();
+  });
+
+  it("follows the latest message until the learner scrolls back", async () => {
+    mockTutor(() => discussion());
+    const user = await start();
+    await discuss("Explain iterators.");
+    const log = screen.getByRole("log", { name: "Tutor conversation" });
+    Object.defineProperties(log, {
+      scrollHeight: { value: 800, configurable: true },
+      clientHeight: { value: 200, configurable: true },
+    });
+    await discuss("Why are iterators useful?");
+    expect(log.scrollTop).toBe(800);
+    log.scrollTop = 100;
+    fireEvent.scroll(log);
+    await discuss("How do they compare with arrays?");
+    expect(log.scrollTop).toBe(100);
+    await user.click(screen.getByRole("button", { name: "Jump to latest" }));
+    expect(log.scrollTop).toBe(800);
+  });
+
+  it("retains light and dark theme switching in the active workspace", async () => {
+    mockTutor(() => discussion());
+    const user = await start();
+    await user.click(screen.getByRole("button", { name: /switch to dark/i }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await user.click(screen.getByRole("button", { name: /switch to light/i }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(message()).toBeVisible();
+  });
+});

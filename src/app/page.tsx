@@ -1,5 +1,5 @@
-import { MindBridgeApp } from "@/components/learning/MindBridgeApp";
+import { CodingTutorApp } from "@/components/learning/CodingTutorApp";
 
 export default function HomePage() {
-  return <MindBridgeApp />;
+  return <CodingTutorApp />;
 }

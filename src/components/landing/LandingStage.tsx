@@ -14,7 +14,7 @@ const EXPERIENCE_PILLARS = [
     number: "01",
     title: "Think independently",
     description:
-      "Inspect sorted arrays, test midpoint hypotheses, and articulate pointer updates before seeing any answer.",
+      "Bring a coding question, a tricky bug, or an approach you want to think through.",
     bgVar: "var(--accent-yellow)",
     archClass: "rounded-t-[84px] rounded-b-2xl",
   },
@@ -23,7 +23,7 @@ const EXPERIENCE_PILLARS = [
     number: "02",
     title: "Learn with AI",
     description:
-      "Receive grounded Socratic feedback, misconception diagnostics, and up to two progressive hints.",
+      "Talk through ideas in your own language, ask for hints, and open a worked solution when you’re ready.",
     bgVar: "var(--accent-pink)",
     archClass: "rounded-tl-[84px] rounded-tr-2xl rounded-b-2xl",
   },
@@ -32,7 +32,7 @@ const EXPERIENCE_PILLARS = [
     number: "03",
     title: "Visualize execution",
     description:
-      "Step line-by-line through Binary Search execution in 5 languages with live variables and animated pointers.",
+      "Try the optional Binary Search exercise and step through its scripted trace in five languages.",
     bgVar: "var(--accent-mint)",
     archClass: "rounded-tr-[84px] rounded-tl-2xl rounded-b-2xl",
   },

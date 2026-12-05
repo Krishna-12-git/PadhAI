@@ -1,0 +1,74 @@
+import {
+  DiscussionOutputSchema,
+  SolutionOutputSchema,
+  type CodingTutorRequest,
+} from "@/lib/backend/coding-tutor-contract";
+import { API_ROUTES } from "@/lib/shared/constants";
+
+export interface TutorContextMetadata {
+  active: boolean;
+  preset: boolean;
+  topic?: string;
+  switched: boolean;
+}
+
+export class CodingTutorError extends Error {
+  constructor(
+    message: string,
+    readonly unavailable = false,
+    readonly retryAt = 0
+  ) {
+    super(message);
+    this.name = "CodingTutorError";
+  }
+}
+
+export async function requestCodingTutor(payload: CodingTutorRequest, signal: AbortSignal) {
+  const response = await fetch(API_ROUTES.codingTutor, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = data && typeof data === "object" && "error" in data && typeof data.error === "string"
+      ? data.error : `Tutor request failed (HTTP ${response.status}). Please try again.`;
+    const delay = Number(response.headers.get("Retry-After"));
+    const retryAt = response.status === 429 && Number.isFinite(delay) && delay > 0
+      ? Date.now() + Math.min(delay, 300) * 1000 : 0;
+    throw new CodingTutorError(message, response.headers.get("X-PadhAI-Session-Unavailable") === "true", retryAt);
+  }
+
+  if (data && typeof data === "object") {
+    if (payload.action === "reset" && "ok" in data && data.ok === true && "reset" in data && data.reset === true) {
+      return { mode: "reset" as const };
+    }
+    if ("mode" in data) {
+      const { mode, ...content } = data;
+      if (payload.action === "get_solution" && mode === "solution") {
+        const parsed = SolutionOutputSchema.safeParse(content);
+        if (parsed.success) return { mode: "solution" as const, ...parsed.data };
+      }
+      if ((!payload.action || payload.action === "discuss") && mode === "discussion") {
+        const parsed = DiscussionOutputSchema.safeParse(content);
+        const active = response.headers.get("X-PadhAI-Active-Problem");
+        if (parsed.success && (active === "true" || active === "false")) {
+          const topic = response.headers.get("X-PadhAI-Topic");
+          try {
+            const context: TutorContextMetadata = {
+              active: active === "true",
+              preset: response.headers.get("X-PadhAI-Preset") === "binary-search-31",
+              switched: response.headers.get("X-PadhAI-Topic-Switched") === "true",
+              topic: topic ? decodeURIComponent(topic) : undefined,
+            };
+            return { mode: "discussion" as const, ...parsed.data, context };
+          } catch {
+            throw new CodingTutorError("The tutor returned invalid topic information. Please try again.");
+          }
+        }
+      }
+    }
+  }
+  throw new CodingTutorError("The tutor returned an invalid reply. Please try again.");
+}

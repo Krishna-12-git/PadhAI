@@ -6,18 +6,10 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
 
 ## Key Features
 
-- **Five-Stage Guided Learning Flow:**
-  1. **Landing** — Editorial introduction with light/dark theme support.
-  2. **Challenge** — Focused Binary Search trace on `[3, 8, 12, 17, 23, 31, 38, 42, 56]` (target `31`) with exploratory number tiles.
-  3. **AI Guidance (Adaptive Multilingual Learning Buddy)** — Gemini-powered evaluation (`@google/genai` + Zod) with a supportive college-senior persona that automatically detects and responds in the student's natural language, script, or mix (such as English, Hindi, Hinglish, Tamil, Spanish, and other Gemini-supported languages) without needing a language selector, retains established conversation language for code-only or empty follow-ups, and enforces server-side limits (max 3 learner turns, 2 progressive hints, 1 neutral clarification).
-  4. **Multi-Language Interactive Execution Lab** — Deterministic Python-Tutor-style step-by-step execution unlocked after completion across **5 programming languages**:
-     - **C** (`binary_search.c`)
-     - **C++** (`binary_search.cpp`)
-     - **Java** (`BinarySearch.java`)
-     - **Python** (`binary_search.py`)
-     - **JavaScript** (`binarySearch.js`)
-     Includes syntax highlighting, language-specific line mapping, shared execution state when switching languages, `First`, `Previous`, `Play`/`Pause`, `Next`, `Restart`, `0.5x–2x` speed control, timeline scrubber, live variable tracker, animated array pointers, `Copy Code`, and local language preference persistence.
-  5. **Reflection** — Evidence-based assessment (`Demonstrated Understanding`, `Developing`, `Getting Started`), strengths, improvement gaps, next learning step, and `Start New Run` reset.
+- **Coding Tutor.** Ask a programming question, paste a complete problem, or share multiline code. PadhAI offers explanations, debugging guidance, and progressive hints in the learner’s language.
+- **Worked solutions.** Get Solution opens the approach, source, worked example, complexity, and edge cases inside the conversation. Continue asking questions in the same composer.
+- **Optional Binary Search practice.** Select the preset to work on the original target-31 exercise and open the deterministic Execution Lab. Its five language views (C, C++, Java, Python, and JavaScript) share the same scripted trace, controls, and animated pointers.
+- **PadhAI design.** The landing page, cream and lavender palette, typography, logo, and light/dark theme are shared by the tutor and visualization.
 
 ## Tech Stack
 
@@ -39,21 +31,23 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
     ├── app/
     │   ├── api/
     │   │   ├── health/route.ts            # GET /api/health (backend & Gemini readiness)
-    │   │   └── tutor/route.ts             # POST /api/tutor (server-enforced tutoring API)
+    │   │   └── tutor/
+    │   │       ├── route.ts               # Legacy Binary Search API
+    │   │       └── v2/route.ts            # Active coding tutor API
     │   ├── workspace/page.tsx             # Redirects to /
     │   ├── globals.css                    # Light/dark editorial theme tokens & animations
     │   ├── icon.svg                       # PadhAI open-book + AI sparkle favicon
     │   ├── layout.tsx                     # Root HTML layout & metadata
     │   ├── manifest.ts                    # Web app manifest for PadhAI
-    │   └── page.tsx                       # Main 5-stage application entry
+    │   └── page.tsx                       # Landing and Coding Tutor entry
     ├── components/
     │   ├── brand/                         # PadhAILogo & PadhAILogoIcon components
     │   ├── landing/                       # LandingStage & LandingHeroIllustration
     │   ├── layout/                        # AppHeader, AppFooter & ThemeToggle
-    │   └── learning/                      # ChallengeStage, ExecutionLabStage, InteractiveArrayTiles, MindBridgeApp, ReflectionStage
+    │   └── learning/                      # CodingTutorApp, CodingTutorWorkspace, TutorMessage and ExecutionLabStage
     ├── lib/
     │   ├── backend/                       # Server-only Gemini client, limits, policy, schemas
-    │   ├── frontend/                      # API client & run summary generator
+    │   ├── frontend/                      # Tutor API clients and browser state helpers
     │   └── shared/                        # Constants, 5-language execution frames & syntax tokenizer
     └── types/                             # Shared TypeScript interfaces & API contracts
 ```
@@ -88,7 +82,8 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
 ## Backend API Endpoints
 
 - `GET /api/health` — Returns backend readiness and Gemini configuration status (never exposes `GEMINI_API_KEY`).
-- `POST /api/tutor` — Evaluates Binary Search reasoning for `[3, 8, 12, 17, 23, 31, 38, 42, 56]` (target `31`) with server-enforced turn, hint, clarification, and completion rules.
+- `POST /api/tutor/v2` — The active Coding Tutor API. See the contract below.
+- `POST /api/tutor` — The legacy compatibility endpoint evaluates Binary Search reasoning for `[3, 8, 12, 17, 23, 31, 38, 42, 56]` (target `31`) with server-enforced turn, hint, clarification, and completion rules.
 
 ### `POST /api/tutor` Request
 
@@ -126,6 +121,7 @@ PadhAI uses **Vitest** (`v5.1.2`), **`@vitest/coverage-v8`**, and **React Testin
 ├── src/test/setup.ts                      # DOM matchers & jsdom test setup
 └── tests/
     ├── backend/
+    │   ├── coding-tutor.test.ts           # V2 contract, state, safety and provider mocks
     │   ├── policy-and-limits.test.ts      # Tutoring limits, guards, Zod schemas, env, run summary
     │   ├── gemini-provider.test.ts        # Mocked @google/genai client, retries, error classification
     │   ├── tutor-api.test.ts              # /api/tutor & /api/health integration tests
@@ -133,17 +129,18 @@ PadhAI uses **Vitest** (`v5.1.2`), **`@vitest/coverage-v8`**, and **React Testin
     ├── execution/
     │   └── binary-search-execution.test.ts # 5-language line maps, bounds, midpoints [4,6,5], tokenizer
     └── frontend/
-        └── mindbridge-app.test.tsx        # React Testing Library UI, Execution Lab, Reflection & resets
+        ├── coding-tutor-app.test.tsx      # Active tutor, API actions, themes and Lab
+        └── mindbridge-app.test.tsx        # Legacy fixed-lesson compatibility
 ```
 
 ### Tested Scenarios
 
-- **Tutoring Policy & State Machine:** Turn 1 instant completion, incorrect -> correct recovery, partial reasoning progression, 3-turn auto-reveal, Turn 1 clarification capping session progression to Hint 1, spoiler suppression, explicit `Show Solution` turn consumption, post-completion `409` rejection, and `Start New Run` full reset.
-- **Understanding Assessment:** `"Demonstrated Understanding"` (0 hints, unaffected by neutral clarification), `"Developing"` (with hints), and `"Getting Started"` (solution revealed), each with one targeted recommendation.
+- **Legacy Tutoring Policy & State Machine:** Turn 1 instant completion, incorrect -> correct recovery, partial reasoning progression, 3-turn auto-reveal, Turn 1 clarification capping session progression to Hint 1, spoiler suppression, explicit `Show Solution` turn consumption, post-completion `409` rejection, and `Start New Run` full reset.
+- **Legacy Understanding Assessment:** `"Demonstrated Understanding"` (0 hints, unaffected by neutral clarification), `"Developing"` (with hints), and `"Getting Started"` (solution revealed), each with one targeted recommendation.
 - **Security & Input Validation:** Empty submissions, off-topic/prompt-injection redirects, strict Zod schema rejection of manipulated client counters/oversized messages, API key scrubbing (`[REDACTED]`), and malformed Gemini JSON fallback responses.
 - **Provider Reliability:** Missing configuration (`503`), rate limits/quotas (`429`), network timeouts/invalid key/model errors (`502`), transient retry behavior, and zero learner turns consumed on upstream errors.
 - **Binary Search Execution Lab:** Initial bounds `(0, 8)`, midpoint sequence `[4, 6, 5]`, values `[23, 38, 31]`, eliminated index ranges, final index `5`, 3 inspections, consistent state and line mappings across C, C++, Java, Python, and JavaScript, and lossless syntax highlighting.
-- **Frontend UI & Accessibility:** Landing-to-Challenge transition, clickable array tile exploration, loading/error alerts, `Ctrl+Enter` keyboard submission, Execution Lab playback (`Play`/`Pause`, `First`, `Previous`, `Next`, `Restart`, speed selector, timeline slider, `Copy Code`, language persistence), theme toggle `aria-pressed`, and Reflection reset.
+- **Legacy Frontend UI & Accessibility:** Landing-to-Challenge transition, clickable array tile exploration, loading/error alerts, `Ctrl+Enter` keyboard submission, Execution Lab playback (`Play`/`Pause`, `First`, `Previous`, `Next`, `Restart`, speed selector, timeline slider, `Copy Code`, language persistence), theme toggle `aria-pressed`, and Reflection reset.
 - **Multilingual Integration (Mocked):** Verifies multilingual adaptation rules in `BINARY_SEARCH_SYSTEM_INSTRUCTION` and identical policy/turn/hint enforcement across mocked English, Hindi, Hinglish, Tamil, and Bengali sessions.
 
 ### Test Commands
@@ -154,20 +151,10 @@ npm run test:coverage # Execute tests with V8 statement, branch, function, and l
 npm run test:watch    # Interactive Vitest watch mode
 ```
 
-### Latest Verified Test & Coverage Results
-
-- **Test Run:** **6 test files passed, 64 / 64 tests passed (0 failed, 0 skipped)**
-- **Overall Coverage (`src/**/*.{ts,tsx}` excluding types/test setup):**
-  - **Statements:** `90.05%` (`634 / 704`)
-  - **Branches:** `83.48%` (`541 / 648`)
-  - **Functions:** `86.27%` (`132 / 153`)
-  - **Lines:** `90.5%` (`610 / 674`)
-- **Key Module Coverage Highlights:**
-  - `src/lib/backend/`: `98%` statements, `100%` functions, `97.96%` lines
-  - `src/app/api/tutor/route.ts`: `97.77%` statements, `100%` functions, `97.77%` lines
-  - `src/app/api/health/route.ts`: `100%` statements/branches/functions/lines
-  - `src/lib/shared/`: `95.45%` statements, `100%` functions, `95.45%` lines
-  - `src/lib/frontend/`: `93.75%` statements, `100%` functions, `95.55%` lines
+The current workspace tests cover the real home-page entry point with mocked API responses,
+including discussion, explicit solutions, topic changes, retryable failures, resets,
+stale-response protection, the scripted Lab, and themes. The legacy lesson and backend
+suites remain as regression coverage. Use `npm run test:coverage` for current totals.
 
 ### Continuous Integration
 
@@ -187,7 +174,6 @@ All CI steps use placeholder environment variables (`GEMINI_API_KEY=your_gemini_
 - **Mocked LLM Responses:** `@google/genai` is mocked in automated backend and multilingual tests; these tests verify deterministic prompt construction, schema validation, and policy enforcement, **not** live Gemini semantic grading accuracy or natural-language fluency across Hindi/Hinglish/Tamil/Bengali.
 - **jsdom Component Environment:** Frontend tests simulate DOM events (`fetch`, `localStorage`, clipboard, timers) in `jsdom` rather than running a real Chromium browser; CSS layout, scroll animations, and computed visual contrast are not verified by Vitest.
 - **In-Memory Backend State:** Rate-limit and session stores tested here reflect single-process server memory rather than distributed multi-instance persistence.
-- **Entry Wrappers:** Thin Next.js App Router entry wrappers (`layout.tsx`, `page.tsx`, `manifest.ts`, `workspace/page.tsx`) have 0% Vitest coverage.
 
 ## Available Scripts
 
@@ -199,3 +185,101 @@ All CI steps use placeholder environment variables (`GEMINI_API_KEY=your_gemini_
 - `npm test` — Run all Vitest suites without watch mode.
 - `npm run test:coverage` — Run Vitest with V8 coverage reports.
 - `npm run test:watch` — Run Vitest in interactive watch mode.
+
+## Coding Tutor API
+
+Send JSON to `POST /api/tutor/v2`. Generate a random UUID v4 for each conversation
+(`crypto.randomUUID()` in the browser) and reuse it across actions. Treat the ID as
+a private bearer value. The endpoint has no account-level access control.
+
+| Action | Request fields | Success response |
+| --- | --- | --- |
+| `discuss` (default when omitted) | `session_id`, `message`, optional `code`. Send `expect_active: true` when continuing a known active problem. On the first successful discussion, optionally set `problem` or `preset: "binary-search-31"`. | `{ mode: "discussion", feedback, hint, snippet }`, where `hint` and `snippet` may be null. |
+| `get_solution` | `session_id`, with an active problem established by a successful discussion | `{ mode: "solution", approach, source_code, explanation, dry_run, time_complexity, space_complexity, edge_cases }`. Explanation and edge cases are arrays of strings. |
+| `reset` | `session_id` | `{ ok: true, reset: true }` |
+
+Without a supplied problem or preset, the first relevant programming message
+anchors the active problem. A clear request to study a different coding topic
+moves the anchor and clears the previous topic's history, code, and worked
+solution. Related concepts stay in the current discussion. Casual off-topic
+messages get a friendly redirect and leave learning context intact. A reset or
+new session also starts fresh. Topic classification is model-based and can
+misread ambiguous requests.
+
+Discussion response headers expose the presence of an active problem
+(`X-PadhAI-Active-Problem`), the optional preset (`X-PadhAI-Preset`), the
+optional URI-encoded topic label (`X-PadhAI-Topic`), and intentional switches
+(`X-PadhAI-Topic-Switched`). The JSON response fields remain compatible with
+existing v2 clients. `X-PadhAI-Session-Unavailable` identifies a missing or
+expired context that requires an explicit new conversation. With
+`expect_active: true`, a continuation after server restart receives a conflict
+instead of implicitly establishing a new problem.
+
+The server validates each action's fields and maintains context internally.
+Discussion can continue after any number of turns, hints, clarifications,
+correct answers, or explicit solution requests. Discussion prompts guide
+learners toward the Get Solution control when they ask for a full answer in chat.
+
+Errors have the shape `{ ok: false, error: string }`. Handle `400` for invalid
+input, `413` for oversized bodies, `409` for session conflicts such as expired
+sessions or overlapping requests, and `429` for throttling. Honor `Retry-After`
+when present. Provider failures and rejected replies return `502`. Missing Gemini
+configuration and temporary local capacity exhaustion return `503`.
+
+### Context and resource budgets
+
+- Requests are limited to 192 KiB of UTF-8 JSON. Message and problem fields each
+  allow 12,000 UTF-16 code units. The code field allows 16,000.
+- Each session retains the active problem, a topic label of up to 160 code units,
+  the latest explicit code or code from backtick-fenced blocks, and up to eight
+  complete learner/tutor exchanges totaling 24,000 code units. Old exchanges
+  are dropped whole. Explicit code takes precedence over code in the same
+  message. Use the code field for unfenced code that should outlast the history.
+- Only the most recent worked solution is retained. Its approach (2,400 code
+  units), source code (10,000), explanation (twelve steps of up to 1,200 each),
+  dry run (2,400), and complexity notes (800 each) total at most 30,800 code
+  units. Edge cases are included in the API response only. Follow-up discussion
+  receives these exact validated fields even after chat history rolls out.
+- A session stores at most 82,960 code units of topic, problem, code, history
+  and worked-answer text. A discussion request can add up to 12,000 code units
+  of current message text for a maximum of 94,960 before JSON escaping and
+  fixed prompt instructions. Worked-answer context is omitted from future
+  solution generation.
+- Gemini output budgets are 2,048 tokens for discussion and 8,192 for solutions.
+  Raw replies over 64,000 code units are rejected. Discussion feedback and hint
+  limits are 3,200 and 1,200 units. An illustrative snippet is limited to 400 units
+  and six lines.
+- The v2 rate limit is 25 valid requests in a sliding minute per client IP,
+  including resets. The shared process-local stores cap sessions and rate-limit
+  keys at 2,000 entries each and retain up to 10,000 expired or evicted session
+  IDs. Sessions expire after 30 minutes of inactivity. Each process allows up to
+  32 concurrent v2 generations and one generation per active session.
+- Context is process-local and lost on restart. Separate instances have separate
+  state and rate limits. Evicted session IDs can be forgotten once tracking fills.
+  IP-based throttling depends on trusted proxy headers and clients sharing an IP
+  share a budget.
+
+### Gemini and the Phase 1B frontend
+
+The server selects a separate system instruction and response schema for each
+mode. Learner content is serialized as untrusted user data. Strict response
+validation, output shape checks, snippet limits, preset spoiler checks before
+its solution is viewed, and secret scrubbing reduce exposure. Discussion may
+explain targeted parts of a viewed solution. A verbatim replay check catches
+saved code of 24 or more characters. Paraphrases, short complete answers, and
+answers assembled across multiple replies can still slip through. Rejected
+output leaves saved conversation content intact. Code is treated
+as text throughout. Only send learner code that may be shared with Gemini.
+
+The home page opens the v2 Coding Tutor workspace on demand. The browser
+keeps up to 48 visible messages or worked-solution cards in memory and
+keeps the session UUID out of URLs and storage. Reloading closes the local
+transcript. New Conversation requests a server reset, then rotates the UUID
+once the reset succeeds. Failed message and code drafts stay editable. The
+composer remains available after a correct answer or a worked solution.
+
+Get Solution is enabled only for a server-confirmed active problem. The
+Execution Lab is loaded on demand only for the active `binary-search-31`
+preset, and opens through its own button. It uses the original scripted frames
+and language views. The legacy fixed-lesson frontend remains in the repository
+for compatibility tests and is no longer mounted by the home page.
