@@ -199,3 +199,52 @@ html[data-theme="dark"] .hero-wash {
     animation: typing-dot 1.2s ease-in-out infinite;
   }
 }
+
+:root {
+  --editor-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --editor-string: #17654b;
+  --editor-number: #994926;
+  --editor-type: #214f82;
+}
+
+html[data-theme="dark"] {
+  --editor-string: #9ddbbf;
+  --editor-number: #f4ba9d;
+  --editor-type: #abc9fa;
+}
+
+.editor-tool {
+  min-height: 2.25rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.75rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding-inline: 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.editor-tool:hover:not(:disabled) {
+  border-color: var(--accent-lavender);
+}
+
+.editor-tool:disabled {
+  opacity: 0.45;
+}
+
+.editor-expanded .cm-scroller {
+  max-height: 68svh;
+}
+
+.workspace-divider {
+  cursor: col-resize;
+  touch-action: none;
+  align-self: stretch;
+  border-radius: 9999px;
+  background: linear-gradient(var(--border-hairline), var(--border-hairline)) center / 2px 95% no-repeat;
+}
+
+.workspace-divider:is(:hover, :focus-visible) {
+  background-image: linear-gradient(var(--accent-lavender), var(--accent-lavender));
+  outline: none;
+}

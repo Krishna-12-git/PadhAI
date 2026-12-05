@@ -217,6 +217,37 @@ describe("version 2 coding tutor with mocked Gemini SDK", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it("validates editor language metadata separately and keeps it paired with the latest source", async () => {
+    const code = "def f():\n    return 1";
+    expect((await send({ message: "Review this.", code_language: "python" })).status).toBe(400);
+    expect((await send({ message: "Review this.", code, code_language: "ruby" })).status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+    expect((await send({ message: "Review this.", code, code_language: "python" })).status).toBe(200);
+    expect(JSON.parse(lastPrompt().contents)).toMatchObject({
+      learnerCode: code, learnerCodeLanguage: "python", learnerCodeUpdated: true,
+    });
+    await send({ message: "What about the return value?" });
+    expect(JSON.parse(lastPrompt().contents)).toMatchObject({
+      learnerCode: code, learnerCodeLanguage: "python", learnerCodeUpdated: false,
+    });
+    await send({ message: "Now review this variation.", code: "return 2;" });
+    expect(JSON.parse(lastPrompt().contents)).not.toHaveProperty("learnerCodeLanguage");
+  });
+
+  it("does not carry editor source submitted on a topic-switch turn into follow-up context", async () => {
+    await send({ message: "Discuss Python loops." });
+    reply({ ...discussion, disposition: "switch_topic", topic: "Threads" });
+    const response = await send({
+      message: "Switch to threads.", code: "for item in items: pass", code_language: "python",
+    });
+    expect(response.headers.get("X-PadhAI-Topic-Switched")).toBe("true");
+    await send({ message: "How do threads share data?" });
+    const context = JSON.parse(lastPrompt().contents);
+    expect(context.activeTopic).toBe("Threads");
+    expect(context).not.toHaveProperty("learnerCode");
+    expect(context).not.toHaveProperty("learnerCodeLanguage");
+  });
+
   it("retains the original problem and multiline code when earlier exchanges roll out", async () => {
     const problem = "Implement a bounded queue.";
     const code = "def enqueue(item):\n" + "    # existing logic retains indentation\n".repeat(260);

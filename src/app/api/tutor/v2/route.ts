@@ -102,6 +102,7 @@ export async function POST(request: Request) {
   const updatedCode = input.action === "discuss"
     ? input.code ?? extractFencedCode(input.message)
     : undefined;
+  const codeLanguage = input.action === "discuss" ? input.code_language : undefined;
   const context = input.action === "discuss"
     ? {
         ...previous,
@@ -109,6 +110,7 @@ export async function POST(request: Request) {
           ?? (input.preset ? BINARY_SEARCH_PRESET : input.problem ?? input.message),
         preset: previous?.preset ?? input.preset,
         learnerCode: updatedCode ?? previous?.learnerCode,
+        learnerCodeLanguage: updatedCode === undefined ? previous?.learnerCodeLanguage : codeLanguage,
         history: previous?.history ?? [],
       }
     : previous!;
@@ -129,7 +131,7 @@ export async function POST(request: Request) {
       if (disposition === "off_topic") {
         // An explicitly selected anchor is meaningful even if the accompanying turn is casual.
         const anchor = !previous && (input.problem || input.preset)
-          ? { ...context, learnerCode: undefined } : undefined;
+          ? { ...context, learnerCode: undefined, learnerCodeLanguage: undefined } : undefined;
         if (anchor && !commitCodingTutorContext(session, anchor)) {
           return jsonError("The session changed while the tutor was responding. Please retry.", 409);
         }
@@ -138,7 +140,12 @@ export async function POST(request: Request) {
 
       const switched = disposition === "switch_topic" && !!previous;
       const learningContext = switched
-        ? { activeProblem: input.message, activeTopic: topic!, learnerCode: updatedCode, history: [] }
+        ? {
+          activeProblem: input.message,
+          activeTopic: topic!,
+          learnerCode: codeLanguage ? undefined : updatedCode,
+          history: [],
+        }
         : { ...context, activeTopic: context.activeTopic ?? topic ?? undefined };
       const tutorText = [reply.feedback, reply.hint, reply.snippet].filter(Boolean).join("\n");
       if (!commitCodingTutorContext(session, appendDiscussion(learningContext, input.message, tutorText))) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import type { TutorCodeInsertion } from "./editor/CodingEditorPanel";
 import type { CodingTutorSolution } from "@/lib/backend/coding-tutor-contract";
 
 export type ConversationEntry =
@@ -22,7 +23,7 @@ function Prose({ text }: { text: string }) {
   </p>;
 }
 
-function CodeBlock({ source, label }: { source: string; label: string }) {
+function CodeBlock({ source, label, onInsert }: { source: string; label: string; onInsert?: () => void }) {
   const [copyStatus, setCopyStatus] = useState("");
   async function copy() {
     try {
@@ -36,7 +37,10 @@ function CodeBlock({ source, label }: { source: string; label: string }) {
   return <div className="mt-3 min-w-0 overflow-hidden rounded-2xl bg-[var(--bg-code)] text-[#f8f7f2]">
     <div className="flex items-center justify-between gap-2 border-b border-white/15 px-3 py-1">
       <span className="text-xs font-semibold text-[#ded5f5]">{label}</span>
-      <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold hover:bg-white/10" onClick={() => void copy()}>Copy code</button>
+      <div className="flex flex-wrap justify-end">
+        {onInsert && <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold hover:bg-white/10" onClick={onInsert}>Add to editor</button>}
+        <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold hover:bg-white/10" onClick={() => void copy()}>Copy code</button>
+      </div>
     </div>
     <pre tabIndex={0} aria-label={label} className="max-h-96 overflow-auto p-3 text-xs leading-relaxed sm:text-sm"><code>{source}</code></pre>
     {copyStatus && <p role="status" className="px-3 pb-2 text-xs">{copyStatus}</p>}
@@ -54,13 +58,13 @@ function LearnerText({ message }: { message: string }) {
   });
 }
 
-function WorkedSolution({ solution }: { solution: CodingTutorSolution }) {
+function WorkedSolution({ solution, onInsert }: { solution: CodingTutorSolution; onInsert?: () => void }) {
   return <div className="space-y-4">
     <div>
       <h4 className="mb-1 font-semibold">Approach</h4>
       <Prose text={solution.approach} />
     </div>
-    <CodeBlock source={solution.source_code} label="Source code" />
+    <CodeBlock source={solution.source_code} label="Source code" onInsert={onInsert} />
     <div>
       <h4 className="mb-1 font-semibold">Step-by-step explanation</h4>
       <ol className="list-decimal space-y-2 ps-5">{solution.explanation.map((step, index) => <li key={index}><Prose text={step} /></li>)}</ol>
@@ -84,7 +88,10 @@ function WorkedSolution({ solution }: { solution: CodingTutorSolution }) {
   </div>;
 }
 
-export const TutorMessage = memo(function TutorMessage({ entry }: { entry: ConversationEntry }) {
+export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion }: {
+  entry: ConversationEntry;
+  onOfferInsertion?: (candidate: TutorCodeInsertion) => void;
+}) {
   if (entry.mode === "learner") {
     return <article className="ms-auto w-fit max-w-[92%] min-w-0 rounded-2xl rounded-se-sm bg-[var(--accent-lavender-soft)] px-4 py-3 text-sm sm:max-w-[80%]">
       <h3 className="mb-1 text-xs font-semibold text-[var(--accent-lavender-strong)]">You</h3>
@@ -97,13 +104,14 @@ export const TutorMessage = memo(function TutorMessage({ entry }: { entry: Conve
     <h3 className="mb-2 font-semibold text-[var(--accent-lavender-strong)]">
       {entry.mode === "solution" ? "Worked solution" : "PadhAI"}
     </h3>
-    {entry.mode === "solution" ? <WorkedSolution solution={entry} /> : <>
+    {entry.mode === "solution" ? <WorkedSolution solution={entry} onInsert={onOfferInsertion && (() => onOfferInsertion({ source: entry.source_code, kind: "solution" }))} /> : <>
       <Prose text={entry.feedback} />
       {entry.hint && <div className="mt-3 rounded-xl bg-[var(--accent-lavender-soft)] p-3">
         <p className="mb-1 text-xs font-semibold text-[var(--accent-lavender-strong)]">Hint</p>
         <Prose text={entry.hint} />
       </div>}
-      {entry.snippet && <CodeBlock source={entry.snippet} label="Illustrative code" />}
+      {entry.snippet && <CodeBlock source={entry.snippet} label="Illustrative code"
+        onInsert={onOfferInsertion ? () => onOfferInsertion({ source: entry.snippet!, kind: "snippet" }) : undefined} />}
     </>}
   </article>;
 });

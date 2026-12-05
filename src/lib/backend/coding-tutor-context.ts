@@ -1,3 +1,4 @@
+import type { CodeLanguage } from "@/lib/shared/code-languages";
 import { BINARY_SEARCH_LESSON } from "@/lib/shared/constants";
 import type { CodingTutorSolution } from "./coding-tutor-contract";
 
@@ -8,6 +9,7 @@ export interface CodingTutorContext {
   activeProblem: string;
   preset?: "binary-search-31";
   learnerCode?: string;
+  learnerCodeLanguage?: CodeLanguage;
   activeTopic?: string;
   latestSolution?: Omit<CodingTutorSolution, "edge_cases">;
   history: { learner: string; tutor: string }[];

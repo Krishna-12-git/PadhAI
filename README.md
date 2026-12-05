@@ -7,6 +7,7 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
 ## Key Features
 
 - **Coding Tutor.** Ask a programming question, paste a complete problem, or share multiline code. PadhAI offers explanations, debugging guidance, and progressive hints in the learner’s language.
+- **Optional coding workspace.** Open a side-by-side editor when you want to work on code. The standalone tutor remains the default.
 - **Worked solutions.** Get Solution opens the approach, source, worked example, complexity, and edge cases inside the conversation. Continue asking questions in the same composer.
 - **Optional Binary Search practice.** Select the preset to work on the original target-31 exercise and open the deterministic Execution Lab. Its five language views (C, C++, Java, Python, and JavaScript) share the same scripted trace, controls, and animated pointers.
 - **PadhAI design.** The landing page, cream and lavender palette, typography, logo, and light/dark theme are shared by the tutor and visualization.
@@ -194,7 +195,7 @@ a private bearer value. The endpoint has no account-level access control.
 
 | Action | Request fields | Success response |
 | --- | --- | --- |
-| `discuss` (default when omitted) | `session_id`, `message`, optional `code`. Send `expect_active: true` when continuing a known active problem. On the first successful discussion, optionally set `problem` or `preset: "binary-search-31"`. | `{ mode: "discussion", feedback, hint, snippet }`, where `hint` and `snippet` may be null. |
+| `discuss` (default when omitted) | `session_id`, `message`, optional `code` and `code_language`. Send `expect_active: true` when continuing a known active problem. On the first successful discussion, optionally set `problem` or `preset: "binary-search-31"`. | `{ mode: "discussion", feedback, hint, snippet }`, where `hint` and `snippet` may be null. |
 | `get_solution` | `session_id`, with an active problem established by a successful discussion | `{ mode: "solution", approach, source_code, explanation, dry_run, time_complexity, space_complexity, edge_cases }`. Explanation and edge cases are arrays of strings. |
 | `reset` | `session_id` | `{ ok: true, reset: true }` |
 
@@ -283,3 +284,55 @@ Execution Lab is loaded on demand only for the active `binary-search-31`
 preset, and opens through its own button. It uses the original scripted frames
 and language views. The legacy fixed-lesson frontend remains in the repository
 for compatibility tests and is no longer mounted by the home page.
+
+
+## Phase 2 coding workspace
+
+Open **Code editor** from the tutor. Desktop has a split view with a drag handle.
+Focus that handle and use the left/right arrows or Home/End to resize from the
+keyboard. Smaller screens use **Discussion** and **Editor** view buttons.
+**Expand editor** gives the draft the workspace width. Collapsing the editor
+keeps both the conversation and the draft.
+
+CodeMirror 6 provides line numbers, syntax highlighting, indentation, bracket
+matching, search, and undo/redo. Tab indents. Press Escape and then Tab to move
+focus out of the editor. Each supported language has one separate draft and
+an optional starter:
+
+- C (`main.c`)
+- C++ (`main.cpp`)
+- Java (`Main.java`)
+- Python (`main.py`)
+- JavaScript (`main.js`)
+
+CodeMirror's documented mobile and keyboard support, composable editing
+extensions, and independent language modules fit this client-only Next.js
+workspace. Monaco offers broader VS Code-style language services and worker
+integration, while its FAQ excludes mobile browser support. CodeMirror and
+its language modules load on demand from the application's own build.
+[CodeMirror features](https://codemirror.net/) · [Monaco FAQ](https://github.com/microsoft/monaco-editor#faq)
+
+Drafts live only in the current browser tab, one per language up to 16,000
+UTF-16 code units each. Reloading clears them. A topic change or successful
+New Conversation keeps prior drafts and blocks sharing each one until the
+learner chooses **Use this draft here**. Older topic messages are still
+readable, with their code available to copy.
+
+**Discuss My Code** sends a question, the current source, and its selected
+language via `discuss`. Ordinary messages never attach the editor draft.
+The server retains previously shared code for follow-up context within the
+existing code budget, and clears or replaces it when the active topic changes.
+The optional language is one of `c`, `cpp`, `java`, `python`, or
+`javascript` and is accepted only with a code field. Editing makes no network
+requests. **Get Solution** remains the sole solution action.
+
+Use **Add to editor** on a tutor snippet or worked answer, choose the matching
+language, and confirm the append. Existing text stays intact. The editor
+provides editing and syntax display only. Source is treated as text and is
+never executed. The optional Binary Search Execution Lab continues to show
+its independent scripted trace for that preset.
+
+For a future compiler phase, the editor already exposes a bounded source and
+language snapshot. A separate execution API can accept that snapshot and
+return structured execution results from an isolated worker without altering
+the tutor contract or the scripted Binary Search Lab.

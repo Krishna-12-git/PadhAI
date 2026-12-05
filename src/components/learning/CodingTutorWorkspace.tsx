@@ -1,15 +1,25 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CodingTutorError, requestCodingTutor, type TutorContextMetadata } from "@/lib/frontend/coding-tutor-client";
+import type { EditorDiscussion, TutorCodeInsertion } from "./editor/CodingEditorPanel";
 import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
 const ExecutionLabStage = dynamic(
   () => import("./ExecutionLabStage").then((module) => module.ExecutionLabStage),
   { loading: () => <p role="status" className="p-8 text-center">Loading Execution Lab…</p> }
 );
+
+const CodingEditorPanel = dynamic(
+  () => import("./editor/CodingEditorPanel").then((module) => module.CodingEditorPanel),
+  { ssr: false, loading: () => <p role="status" className="p-6">Opening the code editor…</p> }
+);
+
+function boundedSplit(value: number) {
+  return Math.max(35, Math.min(65, Math.round(value)));
+}
 
 const EMPTY_CONTEXT: TutorContextMetadata = { active: false, preset: false, switched: false };
 const MAX_VISIBLE_ENTRIES = 48;
@@ -32,6 +42,14 @@ export function CodingTutorWorkspace() {
   const [error, setError] = useState("");
   const [retryAt, setRetryAt] = useState(0);
   const [needsReset, setNeedsReset] = useState(false);
+  const [editorVisited, setEditorVisited] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"discussion" | "editor">("discussion");
+  const [split, setSplit] = useState(51);
+  const [editorScope, setEditorScope] = useState(0);
+  const [topicStart, setTopicStart] = useState(0);
+  const [insertion, setInsertion] = useState<TutorCodeInsertion | null>(null);
   const [scrollPaused, setScrollPaused] = useState(false);
   const session = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -39,6 +57,10 @@ export function CodingTutorWorkspace() {
   const sequence = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
+  const editorRegion = useRef<HTMLDivElement>(null);
+  const editorFocusRequested = useRef(false);
+  const drag = useRef<{ id: number; x: number; split: number; width: number } | null>(null);
   const followLatest = useRef(true);
 
   useEffect(() => () => {
@@ -54,16 +76,74 @@ export function CodingTutorWorkspace() {
 
   useLayoutEffect(() => {
     if (log.current && followLatest.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [entries, pending, showLab]);
+  }, [entries, pending, showLab, editorOpen, expanded, mobilePane]);
 
   const backToConversation = useCallback(() => setShowLab(false), []);
 
-  async function run(action: "discuss" | "get_solution" | "reset") {
-    if (Date.now() < retryAt) return;
-    if (resetting.current) return;
-    if (action !== "reset" && (request.current || needsReset)) return;
-    if (action === "get_solution" && !context.active) return;
-    if (action === "discuss" && !draft.trim()) return;
+  useLayoutEffect(() => {
+    if (!editorFocusRequested.current) return;
+    editorFocusRequested.current = false;
+    if (editorOpen) editorRegion.current?.focus();
+    else editorTrigger.current?.focus();
+  }, [editorOpen, insertion, mobilePane]);
+
+  const openEditor = useCallback(() => {
+    editorFocusRequested.current = true;
+    setEditorVisited(true);
+    setEditorOpen(true);
+    setMobilePane("editor");
+  }, []);
+  const collapseEditor = useCallback(() => {
+    editorFocusRequested.current = true;
+    drag.current = null;
+    setEditorOpen(false);
+    setExpanded(false);
+    setMobilePane("discussion");
+  }, []);
+  const offerInsertion = useCallback((candidate: TutorCodeInsertion) => {
+    setInsertion(candidate);
+    openEditor();
+  }, [openEditor]);
+
+  function startResize(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || !event.isPrimary || drag.current) return;
+    const handle = event.currentTarget;
+    const width = (handle.parentElement?.getBoundingClientRect().width ?? 0)
+      - handle.getBoundingClientRect().width;
+    if (width <= 0) return;
+    handle.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, x: event.clientX, split, width };
+  }
+
+  function resizeWithPointer(event: PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (start?.id !== event.pointerId) return;
+    setSplit(boundedSplit(start.split + (100 * (event.clientX - start.x)) / start.width));
+  }
+
+  function endResize(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function resizeWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    const adjustment = { ArrowLeft: -3, ArrowRight: 3, Home: -100, End: 100 }[event.key];
+    if (adjustment === undefined) return;
+    event.preventDefault();
+    setSplit((value) => boundedSplit(value + adjustment));
+  }
+
+  async function run(action: "discuss" | "get_solution" | "reset", fromEditor?: EditorDiscussion): Promise<boolean> {
+    if (Date.now() < retryAt) return false;
+    if (resetting.current) return false;
+    if (action !== "reset" && (request.current || needsReset)) return false;
+    if (action === "get_solution" && !context.active) return false;
+    const message = fromEditor?.message ?? draft;
+    const submittedCode = fromEditor?.code ?? code;
+    if (action === "discuss" && (!message.trim() || submittedCode.length > MAX_CODE_CHARS)) return false;
 
     const previousRequest = request.current;
     const controller = new AbortController();
@@ -73,18 +153,23 @@ export function CodingTutorWorkspace() {
     const preserveDraft = Boolean(error) || needsReset || Boolean(previousRequest);
     setPending(action);
     setError("");
+    if (fromEditor) {
+      setExpanded(false);
+      setMobilePane("discussion");
+    }
 
     try {
       const session_id = session.current ??= crypto.randomUUID();
       const result = await requestCodingTutor(action === "discuss"
         ? {
-            action, session_id, message: draft,
-            ...(code.trim() ? { code } : {}),
-            ...(preset ? { preset: "binary-search-31" } : {}),
+            action, session_id, message,
+            ...(submittedCode.trim() ? { code: submittedCode } : {}),
+            ...(fromEditor ? { code_language: fromEditor.language } : {}),
+            ...(preset && !fromEditor ? { preset: "binary-search-31" } : {}),
             ...(context.active ? { expect_active: true } : {}),
           }
         : { action, session_id }, controller.signal);
-      if (request.current !== controller) return;
+      if (request.current !== controller) return false;
 
       if (result.mode === "reset") {
         session.current = null;
@@ -93,6 +178,9 @@ export function CodingTutorWorkspace() {
         setPreset(false);
         setShowLab(false);
         setNeedsReset(false);
+        setEditorScope((value) => value + 1);
+        setTopicStart(0);
+        setInsertion(null);
         followLatest.current = true;
         setScrollPaused(false);
         if (!preserveDraft) {
@@ -102,7 +190,7 @@ export function CodingTutorWorkspace() {
         composer.current?.focus();
       } else if (result.mode === "discussion") {
         const learner: ConversationEntry = {
-          id: ++sequence.current, mode: "learner", message: draft, code: code.trim() ? code : undefined,
+          id: ++sequence.current, mode: "learner", message, code: submittedCode.trim() ? submittedCode : undefined,
         };
         const { context: nextContext, ...reply } = result;
         const mentor = { ...reply, id: ++sequence.current };
@@ -111,16 +199,24 @@ export function CodingTutorWorkspace() {
           learner, mentor,
         ].slice(-MAX_VISIBLE_ENTRIES));
         setContext(nextContext);
-        setPreset(false);
+        if (!fromEditor || nextContext.active) setPreset(false);
         if (!nextContext.preset) setShowLab(false);
-        setDraft((current) => current === draft ? "" : current);
-        setCode((current) => current === code ? "" : current);
+        if (nextContext.switched) {
+          setTopicStart(mentor.id);
+          setEditorScope((value) => value + 1);
+          setInsertion(null);
+        }
+        if (!fromEditor) {
+          setDraft((current) => current === draft ? "" : current);
+          setCode((current) => current === code ? "" : current);
+        }
       } else {
         const entry = { ...result, id: ++sequence.current };
         setEntries((current) => [...current, entry].slice(-MAX_VISIBLE_ENTRIES));
       }
+      return true;
     } catch (failure) {
-      if (request.current !== controller) return;
+      if (request.current !== controller) return false;
       if (action === "reset") setNeedsReset(true);
       if (failure instanceof CodingTutorError) {
         setError(failure.message);
@@ -133,6 +229,7 @@ export function CodingTutorWorkspace() {
       } else {
         setError("The connection was interrupted. Please try again.");
       }
+      return false;
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -153,20 +250,24 @@ export function CodingTutorWorkspace() {
     composer.current?.focus();
   }
 
-  if (showLab && context.preset) return <ExecutionLabStage onBackToGuidance={backToConversation} />;
+  const labVisible = showLab && context.preset;
 
   const busy = pending !== null;
   const throttled = Boolean(retryAt);
 
-  return <section aria-labelledby="tutor-heading" className="hero-wash">
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-7 sm:px-8 sm:py-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
-      <aside aria-label="Conversation controls" className="min-w-0 space-y-4 lg:pt-4">
+  return <>
+    {labVisible && <ExecutionLabStage onBackToGuidance={backToConversation} />}
+    <section hidden={labVisible} aria-labelledby="tutor-heading" className="hero-wash">
+    <div className={`mx-auto grid gap-5 px-4 py-7 sm:px-8 sm:py-10 ${editorOpen
+      ? "max-w-[96rem]" : "max-w-6xl lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8"}`}>
+      <aside aria-label="Conversation controls" className={`min-w-0 space-y-4 ${editorOpen ? "lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-6 lg:space-y-0" : "lg:pt-4"}`}>
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent-lavender-strong)]">Learning Lab</p>
           <h1 id="tutor-heading" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Coding Tutor</h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Think through problems, ask for hints, and learn at your pace.</p>
         </div>
-        <div className="flex flex-wrap gap-2 lg:flex-col lg:items-start">
+        <div className={`flex flex-wrap gap-2 ${editorOpen ? "" : "lg:flex-col lg:items-start"}`}>
+          {!editorOpen && <button ref={editorTrigger} type="button" className={SECONDARY_BUTTON} onClick={openEditor}>Open code editor</button>}
           <button type="button" className={SECONDARY_BUTTON} disabled={pending === "reset" || throttled}
             onClick={() => void run("reset")}>New Conversation</button>
           {context.preset && <button type="button" className={SECONDARY_BUTTON} disabled={busy}
@@ -179,7 +280,17 @@ export function CodingTutorWorkspace() {
         )}
       </aside>
 
-      <div className="editorial-card min-w-0 overflow-hidden rounded-3xl shadow-sm">
+      {editorOpen && !expanded && <div role="group" aria-label="Workspace view" className="flex gap-2 lg:hidden">
+        <button type="button" className={`${SECONDARY_BUTTON} aria-pressed:border-[var(--accent-lavender)] aria-pressed:bg-[var(--accent-lavender-soft)]`} aria-pressed={mobilePane === "discussion"}
+          onClick={() => setMobilePane("discussion")}>Discussion</button>
+        <button type="button" className={`${SECONDARY_BUTTON} aria-pressed:border-[var(--accent-lavender)] aria-pressed:bg-[var(--accent-lavender-soft)]`} aria-pressed={mobilePane === "editor"}
+          onClick={() => setMobilePane("editor")}>Editor</button>
+      </div>}
+
+      <div className={editorOpen && !expanded ? "min-w-0 lg:grid lg:grid-cols-[minmax(0,var(--discussion-width))_1.25rem_minmax(0,var(--editor-width))] lg:items-start" : "min-w-0"}
+        style={{ "--discussion-width": `${split}fr`, "--editor-width": `${100 - split}fr` } as CSSProperties}>
+      <div className={`editorial-card min-w-0 overflow-hidden rounded-3xl shadow-sm ${expanded
+        ? "hidden" : editorOpen && mobilePane === "editor" ? "hidden lg:block" : ""}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-6">
           <h2 className="font-bold">Conversation</h2>
           <button type="button" className={`${SECONDARY_BUTTON} text-[var(--accent-lavender-strong)]`}
@@ -206,7 +317,7 @@ export function CodingTutorWorkspace() {
             setScrollPaused(!followLatest.current);
           }}
           className={`max-h-[56svh] overflow-y-auto overscroll-contain ${entries.length ? "space-y-3 bg-[var(--bg-page)]/55 p-4 sm:p-6" : ""}`}>
-          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} />)}
+          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} onOfferInsertion={entry.id >= topicStart ? offerInsertion : undefined} />)}
         </div>
 
         {scrollPaused && entries.length > 0 && <div className="flex justify-end px-4 pb-2">
@@ -245,6 +356,27 @@ export function CodingTutorWorkspace() {
           </div>
         </form>
       </div>
+
+      {editorOpen && !expanded && <div role="separator" aria-label="Resize discussion and editor panels"
+        aria-orientation="vertical" aria-valuemin={35} aria-valuemax={65} aria-valuenow={split}
+        tabIndex={0} className="workspace-divider hidden lg:block"
+        onKeyDown={resizeWithKeyboard}
+        onPointerDown={startResize}
+        onPointerMove={resizeWithPointer}
+        onPointerUp={(event) => { resizeWithPointer(event); endResize(event); }}
+        onPointerCancel={endResize}
+        onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) drag.current = null; }} />}
+
+      {editorVisited && <div ref={editorRegion} tabIndex={-1} hidden={!editorOpen} className={`min-w-0 ${editorOpen && !expanded && mobilePane === "discussion" ? "hidden lg:block" : ""}`}>
+        <CodingEditorPanel scope={editorScope} busy={busy || needsReset || throttled} expanded={expanded}
+          insertion={insertion}
+          onToggleExpanded={() => { setExpanded((value) => !value); setMobilePane("editor"); }}
+          onCollapse={collapseEditor}
+          onDismissInsertion={() => setInsertion(null)}
+          onDiscuss={(input) => run("discuss", input)} />
+      </div>}
+      </div>
     </div>
-  </section>;
+    </section>
+  </>;
 }

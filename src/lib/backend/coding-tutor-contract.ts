@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CODE_LANGUAGE_IDS } from "@/lib/shared/code-languages";
 
 export const MAX_BODY_BYTES = 192 * 1024;
 export const MAX_MESSAGE_CHARS = 12_000;
@@ -17,8 +18,11 @@ export const CodingTutorRequestSchema = z.union([
     problem: nonBlank(MAX_PROBLEM_CHARS).optional(),
     preset: preset.optional(),
     code: nonBlank(MAX_CODE_CHARS).optional(),
+    code_language: z.enum(CODE_LANGUAGE_IDS).optional(),
     expect_active: z.literal(true).optional(),
-  }).refine((request) => !(request.problem && request.preset), "Choose a problem or a preset."),
+  })
+    .refine((request) => !(request.problem && request.preset), "Choose a problem or a preset.")
+    .refine((request) => !request.code_language || !!request.code, "A code language requires source code."),
   z.strictObject({ action: z.literal("get_solution"), session_id }),
   z.strictObject({ action: z.literal("reset"), session_id }),
 ]);
