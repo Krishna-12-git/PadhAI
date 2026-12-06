@@ -5,6 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CodingTutorError, requestCodingTutor, type TutorContextMetadata } from "@/lib/frontend/coding-tutor-client";
 import type { EditorDiscussion, TutorCodeInsertion } from "./editor/CodingEditorPanel";
+import { appendDictation } from "@/lib/frontend/speech-recognition";
+import { VoiceInput } from "./voice/VoiceInput";
 import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
 const ExecutionLabStage = dynamic(
@@ -57,6 +59,10 @@ export function CodingTutorWorkspace() {
   const sequence = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const cancelVoice = useRef<(() => void) | null>(null);
+  const insertDictation = useCallback((text: string) => {
+    setDraft((current) => appendDictation(current, text, MAX_MESSAGE_CHARS));
+  }, []);
   const editorTrigger = useRef<HTMLButtonElement>(null);
   const editorRegion = useRef<HTMLDivElement>(null);
   const editorFocusRequested = useRef(false);
@@ -145,6 +151,7 @@ export function CodingTutorWorkspace() {
     const submittedCode = fromEditor?.code ?? code;
     if (action === "discuss" && (!message.trim() || submittedCode.length > MAX_CODE_CHARS)) return false;
 
+    cancelVoice.current?.();
     const previousRequest = request.current;
     const controller = new AbortController();
     request.current = controller;
@@ -246,6 +253,7 @@ export function CodingTutorWorkspace() {
   }
 
   function chooseStarter(message: string, practice = false) {
+    cancelVoice.current?.();
     setPreset(practice);
     setDraft(message);
     composer.current?.focus();
@@ -338,12 +346,14 @@ export function CodingTutorWorkspace() {
           </p>}
           {preset && <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--accent-lavender-strong)]">
             Binary Search practice selected
-            <button type="button" disabled={busy} onClick={() => setPreset(false)} className="min-h-9 rounded-lg px-2 underline">Remove preset</button>
+            <button type="button" disabled={busy} onClick={() => { cancelVoice.current?.(); setPreset(false); }} className="min-h-9 rounded-lg px-2 underline">Remove preset</button>
           </div>}
           <label htmlFor="tutor-question" className="block text-sm font-semibold">Your message</label>
           <textarea ref={composer} id="tutor-question" rows={3} maxLength={MAX_MESSAGE_CHARS} readOnly={pending === "reset"}
             className={TEXTAREA} placeholder="What would you like to learn or solve today?"
             value={draft} onChange={(event) => setDraft(event.target.value)} />
+          {!labVisible && !expanded && <VoiceInput ref={cancelVoice} disabled={busy || needsReset}
+            hideOnMobile={editorOpen && mobilePane === "editor"} onFinal={insertDictation} />}
           <details open={code ? true : undefined}>
             <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Attach source code</summary>
             <label htmlFor="tutor-code" className="sr-only">Source code to share</label>

@@ -1,5 +1,8 @@
 # PadhAI
 
+[Development roadmap](ROADMAP.md)
+
+
 > *Learn differently. Think independently.*
 
 PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, and turns complex concepts into meaningful understanding. Built with Next.js App Router, React 19, TypeScript, Tailwind CSS v4, and the Google Gemini API.
@@ -516,3 +519,43 @@ controls. Static cards omit playback. Long diagrams scroll within their card,
 and graph/tree/list diagrams provide readable text equivalents. The original
 Binary Search Execution Lab remains a scripted preset. Real arbitrary-program
 tracing and execution worker deployment remain outside this phase.
+
+## Voice input
+
+On a secure origin (HTTPS or a trusted localhost), a browser that exposes
+`SpeechRecognition` or `webkitSpeechRecognition` can dictate into the Coding
+Tutor composer. Choose **English (India)** or **Hindi (India)** and select
+**Start voice input**. While listening, the browser's interim text is previewed
+when available. Stop to append its final text after the current draft, or cancel
+to discard this dictation. Keep typing during dictation and edit the draft
+before selecting **Send message**. The app caps dictation at 30 seconds plus a
+two-second finalization window and 4,000 UTF-16 code units, within the existing
+12,000-unit message limit. The text box keeps the learner's draft if all remaining
+space is used, including typed text added while the browser was listening.
+
+India locales are recognition preferences. Accuracy, language availability,
+script and code-switching depend on the browser and device. The composer accepts
+Devanagari and Romanized Hindi as returned or edited. There is no dedicated
+Hinglish mode. Try the locale matching most of the sentence and review technical
+terms, names, and mixed-language recognition before sending.
+
+Chrome desktop and Android advertise the API. Edge availability depends on its
+version, configuration, and speech service. Safari on macOS, iOS and iPadOS
+uses WebKit's prefixed API and Apple's speech engine, subject to Siri and
+device settings. Firefox 160 introduced on-device speech recognition on desktop,
+with a browser-managed model download where needed. Firefox on Android lacks
+documented support. Embedded browsers and device policy may restrict access
+even when detection succeeds. Typing remains available.
+[Compatibility data](https://github.com/mdn/browser-compat-data/blob/main/api/SpeechRecognition.json) ·
+[Microsoft Edge](https://learn.microsoft.com/en-us/microsoft-edge/web-ai/speech-recognition-api) ·
+[WebKit](https://webkit.org/blog/11648/new-webkit-features-in-safari-14-1/#web-speech-api) ·
+[Mozilla](https://support.mozilla.org/en-US/kb/speech-recognition-firefox)
+
+Some browsers send speech to their vendor's recognition service and require an
+internet connection. Some can use device processing, potentially after a model
+download. PadhAI lets the browser choose, so device-only processing, offline
+use, retention practices and unlimited usage are vendor-dependent. The app does
+not record, store, or upload audio, log transcripts, or call Gemini to transcribe.
+Only submitted text follows the existing tutor request flow. Dictation adds no
+application speech-service subscription or per-request billing integration.
+[Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
