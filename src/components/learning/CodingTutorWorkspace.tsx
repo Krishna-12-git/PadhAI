@@ -318,7 +318,7 @@ export function CodingTutorWorkspace() {
             setScrollPaused(!followLatest.current);
           }}
           className={`max-h-[56svh] overflow-y-auto overscroll-contain ${entries.length ? "space-y-3 bg-[var(--bg-page)]/55 p-4 sm:p-6" : ""}`}>
-          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} onOfferInsertion={entry.id >= topicStart ? offerInsertion : undefined} />)}
+          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} canPlayVisualization={entry.id >= topicStart && !labVisible} onOfferInsertion={entry.id >= topicStart ? offerInsertion : undefined} />)}
         </div>
 
         {scrollPaused && entries.length > 0 && <div className="flex justify-end px-4 pb-2">

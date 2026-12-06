@@ -451,3 +451,68 @@ and worker uptime depend on the actual deployment. Credentials stay on the
 server, provider failures are normalized, output is rendered as text, and
 the application never executes the program itself.
 [Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration)
+
+## Phase 4 educational visualizations
+
+A tutor reply can include a question-specific educational diagram. The existing
+v2 JSON response may add `visualization: { plan, playback }` to a discussion
+or worked solution. Existing replies need no new fields. This feature does not
+open the editor, depend on Judge0, or trace a running learner program.
+
+| Family | Supported examples |
+| --- | --- |
+| Indexed arrays | Visits, comparisons, swaps, and inclusive search ranges |
+| Sorting and searching | Bubble, insertion, and selection sort; linear search and binary search |
+| Binary trees and BSTs | Parent/child links, inorder, preorder, postorder, and level-order traversals; strict BST lookup and insertion |
+| Graphs | Directed or undirected weighted or unweighted edges; BFS with its queue and DFS with traversal edges |
+| Linked lists | Acyclic singly or doubly linked chains, null endpoints, insertion, deletion, walking and pointer reversal |
+| Stacks and queues | LIFO push/pop and FIFO enqueue/dequeue with endpoint labels |
+| Recursion | Enter and return events, active stack, call arguments as labels, and optional returned values |
+| Dynamic programming | One- or two-dimensional tables, explicit dependency cells, and updates |
+
+Gemini can return a compact JSON plan as a string in the same structured tutor
+response. This keeps the provider schema shallow while preserving a strict,
+versioned, discriminated contract in the application. The backend validates the
+plan and checks its relationships before returning it. A lazy React/SVG/HTML
+card checks it again before rendering. Invalid plans are omitted while the
+ordinary tutor reply remains visible. Plan content is never interpreted as
+HTML, CSS, SVG markup, JavaScript, or rendering instructions. No visualization
+dependency was added. [Gemini structured output limits](https://ai.google.dev/gemini-api/docs/structured-output)
+
+The engine computes transitions for the supported algorithms and operations.
+Tree checks reject cycles, multiple parents, unreachable nodes, and duplicate
+or out-of-order BST keys. Graphs reject dangling and duplicate edges and
+self-loops. Linked-list pointers are derived from the validated order, and the
+card carries both endpoint names and null links. DP dependencies must already
+contain a value. The model supplies the educational labels, recursion call
+descriptions, and DP values. Explicit English, Hindi, or Hinglish requests also select the
+matching deterministic step captions. Natural-language responses can still
+vary with the model. The engine cannot prove that those values or the
+tutor's explanation follow the intended formula.
+
+A plan is limited to **8,192 UTF-8 bytes**, **32 rendered frames**, **12 nodes**
+for tree, graph, list and recursion examples, and **24 graph edges**. Array,
+stack, and queue inputs have at most **16 items**; search plans allow **12**
+and sort plans allow **6** to keep every comparison and swap within the frame
+budget. DP allows **32 cells**, a maximum of **6 rows and 8 columns**, **24
+updates**, and **5 dependencies per update**. Titles and descriptions are
+limited to **90 and 300 characters**, value labels to **36**, and call labels
+to **60**. Data depth is fixed by the contracts. Previous visualization plans
+and frames are excluded from subsequent Gemini prompts and the in-memory
+tutor history. The browser keeps them only with the existing capped transcript.
+
+Discussion diagrams use guided playback. Generated sorting and searching plans
+show at most the initial structure and one operation. Guided linked-list
+reversal also stops after one pointer change. Other guided diagrams stop
+before a complete traversal or generated end state, and manually supplied
+future table updates and recursion return values are removed. Get Solution
+alone can return a complete worked diagram. These checks limit mechanical
+spoilers. Model-written text, labels or initial data can still reveal a result.
+There is no guarantee of semantic spoiler prevention.
+
+Cards support manual stepping, restart, a keyboard-accessible timeline,
+optional autoplay, and speed controls. Reduced-motion users retain manual
+controls. Static cards omit playback. Long diagrams scroll within their card,
+and graph/tree/list diagrams provide readable text equivalents. The original
+Binary Search Execution Lab remains a scripted preset. Real arbitrary-program
+tracing and execution worker deployment remain outside this phase.

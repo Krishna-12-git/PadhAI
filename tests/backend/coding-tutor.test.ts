@@ -57,6 +57,57 @@ describe("version 2 coding tutor with mocked Gemini SDK", () => {
     vi.useRealTimers();
   });
 
+  it("prioritizes an explicit language and uses matching deterministic captions", async () => {
+    const plan = { version: 1, title: "Array", description: "Sample array", type: "array", values: [1, 2], locale: "hinglish" };
+    reply({ ...discussion, visualization_plan: JSON.stringify(plan) });
+    const response = await send({ message: "Bhai, explain arrays in English." });
+    expect(lastPrompt().config.systemInstruction).toContain("explicitly requested English");
+    expect((await response.json()).visualization.plan.locale).toBe("en");
+    reply(solution);
+    await send({ action: "get_solution" });
+    expect(lastPrompt().config.systemInstruction).toContain("explicitly requested English");
+  });
+
+  it("omits malformed diagram data and preserves the valid tutor reply", async () => {
+    for (const visualization_plan of [false, "{broken", JSON.stringify({
+      version: 1, type: "graph", title: "Graph", description: "Broken edge.", directed: true,
+      nodes: [{ id: "a", value: "A" }], edges: [["a", "missing"]], action: "static",
+    })]) {
+      reply({ ...discussion, visualization_plan });
+      expect(await (await send({ message: "Explain graphs" })).json()).toEqual({ mode: "discussion", ...discussion });
+    }
+  });
+
+  it("uses guided diagrams in discussion and full diagrams only for explicit solutions, without retaining plans", async () => {
+    const plan = {
+      version: 1, type: "dp", title: "Distinct diagram title", description: "Build a table.",
+      rows: 1, cols: 2, updates: [{ at: [0, 0], from: [], value: 1 }, { at: [0, 1], from: [[0, 0]], value: 17 }],
+    };
+    reply({ ...discussion, visualization_plan: JSON.stringify(plan) });
+    const guided = await (await send({ message: "Give me the complete answer to this DP exercise." })).json();
+    expect(guided.visualization).toMatchObject({ playback: "guided", plan: { updates: [plan.updates[0]] } });
+    reply({ ...solution, visualization_plan: JSON.stringify(plan) });
+    const worked = await (await send({ action: "get_solution" })).json();
+    expect(worked.visualization).toMatchObject({ playback: "worked", plan });
+    await send({ message: "Why initialize the first cell?" });
+    expect(lastPrompt().contents).not.toContain(plan.title);
+    expect(lastPrompt().contents).not.toContain("visualization");
+  });
+
+  it("drops off-topic diagrams and keeps the tutor usable after reset or a topic change", async () => {
+    const visualization_plan = JSON.stringify({ version: 1, type: "array", title: "Arrays", description: "Indexed values.", values: [2, 3] });
+    reply({ ...discussion, visualization_plan, disposition: "off_topic" });
+    expect(await (await send({ message: "Tell me about camping" })).json()).not.toHaveProperty("visualization");
+    await send({ message: "Help with recursion" });
+    reply({ ...discussion, visualization_plan, disposition: "switch_topic", topic: "Arrays" });
+    const switched = await send({ message: "Let's learn arrays instead" });
+    expect(switched.headers.get("X-PadhAI-Topic-Switched")).toBe("true");
+    expect(await switched.json()).toHaveProperty("visualization.plan.title", "Arrays");
+    await send({ action: "reset" });
+    await send({ message: "Start with definitions" });
+    expect(lastPrompt().contents).not.toContain("Indexed values");
+  });
+
   it("supports general questions, repeated hints and clarifications, and discussion past ten turns", async () => {
     const topics = ["How do Python dictionaries work?", "What is a BFS queue?", "Help debug my Rust borrow error."];
     for (const topic of topics) {

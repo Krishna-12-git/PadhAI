@@ -1,3 +1,4 @@
+import type { Visualization } from "@/lib/visualizations/schema";
 import { z } from "zod";
 import { TutorExecutionContextSchema } from "@/lib/shared/execution-contract";
 import { CODE_LANGUAGE_IDS } from "@/lib/shared/code-languages";
@@ -63,6 +64,6 @@ export type CodingTutorSolution = z.infer<typeof SolutionOutputSchema>;
 
 export type CodingTutorRequest = z.input<typeof CodingTutorRequestSchema>;
 export type CodingTutorResponse =
-  | ({ mode: "discussion" } & z.infer<typeof DiscussionOutputSchema>)
-  | ({ mode: "solution" } & CodingTutorSolution)
+  | ({ mode: "discussion"; visualization?: Visualization } & z.infer<typeof DiscussionOutputSchema>)
+  | ({ mode: "solution"; visualization?: Visualization } & CodingTutorSolution)
   | { ok: true; reset: true };

@@ -156,11 +156,11 @@ export async function POST(request: Request) {
     }
 
     if (output.mode !== "solution") return jsonError("Unexpected tutor mode.", 500);
-    const { mode, edge_cases, ...latestSolution } = output;
+    const { mode, edge_cases, visualization, ...latestSolution } = output;
     if (!commitCodingTutorContext(session, { ...context, latestSolution })) {
       return jsonError("The session changed while the tutor was responding. Please retry.", 409);
     }
-    return jsonOk({ mode, ...latestSolution, edge_cases });
+    return jsonOk({ mode, ...latestSolution, edge_cases, ...(visualization ? { visualization } : {}) });
   } catch (error) {
     if (error instanceof GeminiNotConfiguredError) {
       return jsonError("Tutor service is not configured. Set a valid GEMINI_API_KEY in .env.", 503);

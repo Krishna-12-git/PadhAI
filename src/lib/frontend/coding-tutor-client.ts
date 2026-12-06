@@ -3,6 +3,7 @@ import {
   SolutionOutputSchema,
   type CodingTutorRequest,
 } from "@/lib/backend/coding-tutor-contract";
+import type { Visualization } from "@/lib/visualizations/schema";
 import { API_ROUTES } from "@/lib/shared/constants";
 
 export interface TutorContextMetadata {
@@ -45,10 +46,14 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
       return { mode: "reset" as const };
     }
     if ("mode" in data) {
-      const { mode, ...content } = data;
+      const { mode, visualization: optional, ...content } = data as Record<string, unknown>;
+      // The lazy visualization component validates again before any rendering.
+      const visualization = optional && typeof optional === "object" && "plan" in optional &&
+        "playback" in optional && optional.playback === (mode === "discussion" ? "guided" : "worked")
+        ? optional as Visualization : undefined;
       if (payload.action === "get_solution" && mode === "solution") {
         const parsed = SolutionOutputSchema.safeParse(content);
-        if (parsed.success) return { mode: "solution" as const, ...parsed.data };
+        if (parsed.success) return { mode: "solution" as const, ...parsed.data, ...(visualization ? { visualization } : {}) };
       }
       if ((!payload.action || payload.action === "discuss") && mode === "discussion") {
         const parsed = DiscussionOutputSchema.safeParse(content);
@@ -62,7 +67,7 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
               switched: response.headers.get("X-PadhAI-Topic-Switched") === "true",
               topic: topic ? decodeURIComponent(topic) : undefined,
             };
-            return { mode: "discussion" as const, ...parsed.data, context };
+            return { mode: "discussion" as const, ...parsed.data, context, ...(visualization ? { visualization } : {}) };
           } catch {
             throw new CodingTutorError("The tutor returned invalid topic information. Please try again.");
           }

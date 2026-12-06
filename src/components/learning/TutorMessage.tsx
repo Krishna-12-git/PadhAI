@@ -1,13 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import type { Visualization } from "@/lib/visualizations/schema";
 import { memo, useState } from "react";
 import type { TutorCodeInsertion } from "./editor/CodingEditorPanel";
 import type { CodingTutorSolution } from "@/lib/backend/coding-tutor-contract";
 
+const VisualizationCard = dynamic(() => import("./visualizations/VisualizationCard").then((module) => module.VisualizationCard));
+
 export type ConversationEntry =
   | { id: number; mode: "learner"; message: string; code?: string }
-  | { id: number; mode: "discussion"; feedback: string; hint: string | null; snippet: string | null }
-  | ({ id: number; mode: "solution" } & CodingTutorSolution);
+  | { id: number; mode: "discussion"; feedback: string; hint: string | null; snippet: string | null; visualization?: Visualization }
+  | ({ id: number; mode: "solution"; visualization?: Visualization } & CodingTutorSolution);
 
 function Prose({ text }: { text: string }) {
   return <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed">
@@ -88,9 +92,10 @@ function WorkedSolution({ solution, onInsert }: { solution: CodingTutorSolution;
   </div>;
 }
 
-export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion }: {
+export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion, canPlayVisualization }: {
   entry: ConversationEntry;
   onOfferInsertion?: (candidate: TutorCodeInsertion) => void;
+  canPlayVisualization?: boolean;
 }) {
   if (entry.mode === "learner") {
     return <article className="ms-auto w-fit max-w-[92%] min-w-0 rounded-2xl rounded-se-sm bg-[var(--accent-lavender-soft)] px-4 py-3 text-sm sm:max-w-[80%]">
@@ -113,5 +118,6 @@ export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion
       {entry.snippet && <CodeBlock source={entry.snippet} label="Illustrative code"
         onInsert={onOfferInsertion ? () => onOfferInsertion({ source: entry.snippet!, kind: "snippet" }) : undefined} />}
     </>}
+    {entry.visualization && <VisualizationCard visualization={entry.visualization} canPlay={canPlayVisualization} />}
   </article>;
 });
