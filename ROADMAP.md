@@ -36,7 +36,7 @@ workspace JavaScript grew by 2,070 gzipped bytes against the Phase 4 checkpoint.
 ## Educational dry runs
 
 **Completed and verified for the implementation checkpoint.** Phase 7 is
-uncommitted on `feature/padhai-v2-educational-tracing`, based on `36f7bea`.
+recorded at `24b700f` on `feature/padhai-v2-educational-tracing`.
 It replaces real execution and native debugging with bounded educational
 walkthroughs. The suite passed all 181 tests with 92.35% line coverage. Browser
 fixtures covered desktop, tablet, and mobile viewports, and two final Gemini
@@ -61,6 +61,26 @@ coverage, and opt-in diagnostic sharing. Native tracing would also require
 language-specific line, variable, call-stack, data-structure and breakpoint
 support with clear provenance. Recheck zero-cost availability, deployment, and
 runtime restrictions before starting.
+
+## Adaptive learning
+
+**Completed and verified for the implementation checkpoint.** Phase 8 is
+uncommitted on `feature/padhai-v2-adaptive-learning`, based on `24b700f`.
+It adds bounded in-memory topic evidence, revisable misconception observations,
+explicit session preferences, optional follow-ups and deterministic linear-search
+walkthroughs. All 196 tests passed with 92.52% line coverage. Browser fixtures
+covered both themes at desktop, tablet and mobile widths. The one-off Webpack
+build passed after the default build hit the sandbox port restriction.
+Live Gemini sampling covered beginner, repeated confusion, correction,
+intermediate and advanced turns. Gemini sometimes reused analogies after the
+server suggested a different method or drifted from the learner's latest
+language. Quote checks establish where evidence came from, while interpretation
+and teaching quality remain production acceptance items.
+
+**Planned.** Improve optional active-learning and concept assessment workflows,
+practice questions and quizzes. Design persistent progress and revision with
+explicit privacy controls before adding storage or profiles. These remain separate
+from the session adaptation and the technical free-tier quotas.
 
 ## Tutor and visualization quality
 

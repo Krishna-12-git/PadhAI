@@ -30,6 +30,13 @@ const STARTERS = [
   ["Work through an algorithm", "How should I approach finding duplicates in a list?"],
   ["Debug my code", "Can you help me figure out why my code behaves this way?"],
 ] as const;
+const TEACHING_FOLLOW_UPS = [
+  ["Explain more simply", "Please explain this more simply."],
+  ["Use an example", "Please explain this with a small example."],
+  ["Visualize this", "Please visualize this with a guided diagram."],
+  ["Give me a hint", "Please give me one hint."],
+  ["Go deeper", "Please explain this in more depth."],
+] as const;
 const SECONDARY_BUTTON = "min-h-10 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold hover:border-[var(--accent-lavender)] disabled:opacity-45";
 const TEXTAREA = "block w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)]";
 
@@ -352,6 +359,17 @@ export function CodingTutorWorkspace() {
           <textarea ref={composer} id="tutor-question" rows={3} maxLength={MAX_MESSAGE_CHARS} readOnly={pending === "reset"}
             className={TEXTAREA} placeholder="What would you like to learn or solve today?"
             value={draft} onChange={(event) => setDraft(event.target.value)} />
+          {context.active && <details className="space-y-2">
+            <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Ways to follow up</summary>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Teaching follow-ups">
+              {TEACHING_FOLLOW_UPS.map(([label, message]) => <button key={label} type="button"
+                className={SECONDARY_BUTTON} disabled={busy || needsReset || draft.length + message.length + 1 > MAX_MESSAGE_CHARS}
+                onClick={() => {
+                  setDraft((current) => current ? `${message}\n${current}` : message);
+                  composer.current?.focus();
+                }}>{label}</button>)}
+            </div>
+          </details>}
           {!labVisible && !expanded && <VoiceInput ref={cancelVoice} disabled={busy || needsReset}
             hideOnMobile={editorOpen && mobilePane === "editor"} onFinal={insertDictation} />}
           <details open={code ? true : undefined}>

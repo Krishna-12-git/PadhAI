@@ -57,6 +57,100 @@ describe("version 2 coding tutor with mocked Gemini SDK", () => {
     vi.useRealTimers();
   });
 
+  it("adapts to repeated learner confusion and persists grounded progress privately", async () => {
+    const first = "I remove the newest item from a queue first.";
+    const second = "I still don't understand.";
+    const correction = "I remove the oldest item first because queues use FIFO.";
+    const error = {
+      concept: "Queue order", summary: "Picks the newest item.", status: "open",
+      evidence: { from: "message", quote: first },
+    };
+    reply({ ...discussion, learning_update: JSON.stringify({ strategy: "concept", misconception: error }) });
+    const response = await send({ message: first });
+    expect(await response.json()).toEqual({ mode: "discussion", ...discussion });
+    expect(JSON.parse(lastPrompt().contents)).not.toHaveProperty("learning");
+    reply({ ...discussion, learning_update: JSON.stringify({ strategy: "example" }) });
+    await send({ message: second });
+    expect(JSON.parse(lastPrompt().contents)).toMatchObject({
+      learning: { misconceptions: [error] }, teachingGuidance: { retry: true, suggested: "example" },
+    });
+    await send({ message: second });
+    expect(JSON.parse(lastPrompt().contents)).toMatchObject({
+      learning: { recentStrategies: ["concept", "example"], misconceptions: [error] },
+      teachingGuidance: { suggested: "visual" },
+    });
+    reply({ ...discussion, learning_update: JSON.stringify({ strategy: "concept",
+      misconception: { ...error, status: "demonstrated_correction", evidence: { from: "message", quote: correction } },
+      familiarity: { level: "demonstrated_here", summary: "Explains FIFO", evidence: { from: "message", quote: correction } },
+    }) });
+    await send({ message: correction });
+    await send({ message: "Why is that a good solution for a print queue?" });
+    expect(JSON.parse(lastPrompt().contents).learning).toMatchObject({
+      familiarity: { level: "demonstrated_here" }, misconceptions: [{ status: "demonstrated_correction" }],
+    });
+  });
+
+  it("carries stated preferences across topics, ignores stale observations and clears them on reset", async () => {
+    const message = "Please explain stacks more simply. I remove the oldest first.";
+    const evidence = { from: "message", quote: "I remove the oldest first." };
+    reply({ ...discussion, topic: "Stacks", learning_update: JSON.stringify({ strategy: "concept",
+      misconception: { concept: "Removal end", summary: "Misses LIFO", status: "open", evidence },
+      objective: { summary: "Understand removal", evidence },
+    }) });
+    await send({ message });
+    expect(JSON.parse(lastPrompt().contents).teachingGuidance.stated.depth).toBe("simple");
+    reply({ ...discussion, disposition: "switch_topic", topic: "Graphs", learning_update: JSON.stringify({
+      strategy: "example", objective: { summary: "Stale observation", evidence },
+    }) });
+    await send({ message: "Switch topics to graphs." });
+    await send({ message: "Why do edges have weights?" });
+    const context = JSON.parse(lastPrompt().contents);
+    expect(context.learning).toMatchObject({ stated: { depth: "simple" }, misconceptions: [], recentStrategies: ["example"] });
+    expect(context.learning).not.toHaveProperty("objective");
+    await send({ action: "reset" });
+    await send({ message: "Explain complexity." });
+    expect(JSON.parse(lastPrompt().contents)).not.toHaveProperty("learning");
+  });
+
+  it("ignores malformed updates and never commits adaptive state from an aborted reply", async () => {
+    await send({ message: "Please explain stacks more simply." });
+    reply({ ...discussion, learning_update: "{invalid" });
+    const invalid = await send({ message: "What does peek mean?" });
+    expect(await invalid.json()).toEqual({ mode: "discussion", ...discussion });
+    const controller = new AbortController();
+    let release!: () => void;
+    generate.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve({ text: JSON.stringify({ ...onTopic, ...discussion, learning_update: JSON.stringify({ strategy: "advanced" }) }) });
+    }));
+    const cancelled = POST(new Request("http://localhost/api/tutor/v2", {
+      method: "POST", signal: controller.signal,
+      body: JSON.stringify({ session_id: id, message: "Please explain in more depth." }),
+    }));
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    controller.abort();
+    release();
+    expect((await cancelled).status).toBe(408);
+    await send({ message: "What is a stack frame?" });
+    const context = JSON.parse(lastPrompt().contents);
+    expect(context.learning.stated.depth).toBe("simple");
+    expect(context.learning.recentStrategies).not.toContain("advanced");
+    expect(context.history.map((item: { learner: string }) => item.learner)).not.toContain("Please explain in more depth.");
+  });
+
+  it("keeps optional checks optional and explicit solutions separate from adaptive updates", async () => {
+    await send({ message: "Skip understanding checks." });
+    await send({ message: "What does a constant-space solution mean?" });
+    expect(JSON.parse(lastPrompt().contents).teachingGuidance.stated.check).toBe("skip");
+    expect(lastPrompt().config.systemInstruction).toContain("Make understanding checks optional");
+    expect(lastPrompt().config.systemInstruction).toContain("Answer direct concept questions naturally");
+    reply({ ...solution, learning_update: JSON.stringify({ strategy: "advanced" }) });
+    expect(await (await send({ action: "get_solution" })).json()).toMatchObject({ mode: "solution" });
+    expect(lastPrompt().config.responseJsonSchema.properties).not.toHaveProperty("learning_update");
+    expect(JSON.parse(lastPrompt().contents)).not.toHaveProperty("learning");
+    await send({ message: "Please quiz me." });
+    expect(JSON.parse(lastPrompt().contents).teachingGuidance).toMatchObject({ requested: "check" });
+  });
+
   it("prioritizes an explicit language and uses matching deterministic captions", async () => {
     const plan = { version: 1, title: "Array", description: "Sample array", type: "array", values: [1, 2], locale: "hinglish" };
     reply({ ...discussion, visualization_plan: JSON.stringify(plan) });

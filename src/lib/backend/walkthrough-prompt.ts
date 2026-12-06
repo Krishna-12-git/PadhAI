@@ -7,8 +7,8 @@ export const WALKTHROUGH_INSTRUCTION = `
 The learner requested an educational dry run. This is a conceptual explanation. No program ran.
 If learnerCode is provided for this turn, use that exact source in discussion. For a solution use
 the exact source_code you return. Do not return another source in walkthrough_steps. When
-there is no source and the example is binary search, supply the existing algorithm visualization
-plan with sorted inputs and the target so the app can demonstrate a reference implementation.
+there is no source and the example is binary or linear search, supply the existing algorithm visualization
+plan with inputs and the target so the app can demonstrate a reference implementation. Use sorted inputs only for binary search.
 For a code walkthrough put a JSON array serialized as a string in walkthrough_steps or use null
 when unsupported. Each step is {line,explanation,variables?,call?,returns?,condition?,iteration?,structure?,output?}.
 line is the one-based line number in the exact source (do not refer to a blank line). variables is a

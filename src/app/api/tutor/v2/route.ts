@@ -1,5 +1,6 @@
 import { appendDiscussion, BINARY_SEARCH_PRESET, extractFencedCode, type CodingTutorContext } from "@/lib/backend/coding-tutor-context";
 import { CodingTutorRequestSchema, MAX_BODY_BYTES } from "@/lib/backend/coding-tutor-contract";
+import { advanceLearningState, teachingGuidance } from "@/lib/backend/learning/state";
 import { runCodingTutor } from "@/lib/backend/coding-tutor";
 import { GeminiNotConfiguredError, GeminiUpstreamError } from "@/lib/backend/gemini";
 import {
@@ -58,6 +59,7 @@ function inactiveSession(message: string) {
 }
 
 export async function POST(request: Request) {
+  if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
   let body;
   try {
     body = await readBody(request);
@@ -124,12 +126,19 @@ export async function POST(request: Request) {
       learnerCodeUpdated: updatedCode !== undefined,
       walkthroughRequested: input.walkthrough === true,
     } : undefined;
-    const output = await runCodingTutor(input.action, context, turn);
+    const output = await runCodingTutor(input.action, context, turn, request.signal);
+    if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
     if (!output) return jsonError("The tutor returned an unusable reply. Please retry.", 502);
 
     if (output.mode === "discussion" && input.action === "discuss") {
-      const { disposition, topic, ...reply } = output;
+      const { disposition, topic, learningUpdate, ...reply } = output;
       if (disposition === "off_topic") {
+        const correction = teachingGuidance(input.message, previous?.learning);
+        if (previous && (correction.clearInference || JSON.stringify(correction.stated) !== JSON.stringify(previous.learning?.stated ?? {}))) {
+          const corrected = { ...previous, learning: advanceLearningState(previous.learning, { message: input.message }, undefined, false) };
+          if (!commitCodingTutorContext(session, corrected)) return jsonError("The session changed while the tutor was responding. Please retry.", 409);
+          return discussionResponse(reply, corrected);
+        }
         // An explicitly selected anchor is meaningful even if the accompanying turn is casual.
         const anchor = !previous && (input.problem || input.preset)
           ? { ...context, learnerCode: undefined, learnerCodeLanguage: undefined } : undefined;
@@ -148,8 +157,11 @@ export async function POST(request: Request) {
           history: [],
         }
         : { ...context, activeTopic: context.activeTopic ?? topic ?? undefined };
+      const learning = advanceLearningState(previous?.learning, {
+        message: input.message, code: switched && codeLanguage ? undefined : updatedCode,
+      }, learningUpdate, switched);
       const tutorText = [reply.feedback, reply.hint, reply.snippet].filter(Boolean).join("\n");
-      if (!commitCodingTutorContext(session, appendDiscussion(learningContext, input.message, tutorText))) {
+      if (!commitCodingTutorContext(session, appendDiscussion({ ...learningContext, learning }, input.message, tutorText))) {
         return jsonError("The session changed while the tutor was responding. Please retry.", 409);
       }
       return discussionResponse(reply, learningContext, switched);
@@ -162,6 +174,7 @@ export async function POST(request: Request) {
     }
     return jsonOk({ mode, ...latestSolution, edge_cases, ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) });
   } catch (error) {
+    if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
     if (error instanceof GeminiNotConfiguredError) {
       return jsonError("Tutor service is not configured. Set a valid GEMINI_API_KEY in .env.", 503);
     }

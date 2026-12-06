@@ -473,3 +473,36 @@ not record, store, or upload audio, log transcripts, or call Gemini to transcrib
 Only submitted text follows the existing tutor request flow. Dictation adds no
 application speech-service subscription or per-request billing integration.
 [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
+
+## Adaptive tutoring
+
+Phase 8 keeps a small learning state with the current coding conversation. The
+tutor can use recent teaching approaches, an objective, demonstrated understanding,
+open misconceptions, and a concept to revisit. These are tentative observations
+about the current topic. PadhAI does not assign a mastery score or create a
+permanent learner profile.
+
+Use **Ways to follow up** to draft a simpler explanation request, example,
+diagram, hint, or deeper explanation. The controls preserve typed text and wait
+for **Send message**. You can also write a request directly. Try “Please reset my
+teaching preferences” or “Please clear your learner assessment” to clear the
+corresponding session state. Ask the tutor to correct a specific inference in
+ordinary language. An understanding check is optional. For example, say “Skip
+understanding checks” or “Please quiz me.”
+
+The server validates learning updates from the same Gemini reply that provides
+the explanation. Each observation needs an exact quote from the current
+learner message or newly shared code. A question alone is insufficient.
+A misconception stays open until new learner evidence supports a correction
+or the learner rejects the inference. Topic changes clear observations and
+retain stated teaching preferences. **New Conversation** clears both. Learning
+metadata remains server-side. Session TTL, technical quotas and the explicit
+**Get Solution** gate continue to apply.
+
+Learning state is capped at 5 KiB serialized per session, with one objective,
+one familiarity observation, one revisit item, four misconceptions and four
+recent strategies. Provider updates are capped at 3 KiB. Recent hints and
+explanations use the existing eight-exchange, 24,000-character history budget.
+Quote matching grounds the source of an observation. It cannot prove the model’s
+interpretation of that quote. If a visualization is invalid the prose remains.
+Binary and linear search can display deterministic reference dry runs.

@@ -1,5 +1,6 @@
 import type { CodeLanguage } from "@/lib/shared/code-languages";
 import { BINARY_SEARCH_LESSON } from "@/lib/shared/constants";
+import type { LearningState } from "./learning/state";
 import type { CodingTutorSolution } from "./coding-tutor-contract";
 
 export const MAX_HISTORY_CHARS = 24_000;
@@ -11,6 +12,7 @@ export interface CodingTutorContext {
   learnerCode?: string;
   learnerCodeLanguage?: CodeLanguage;
   activeTopic?: string;
+  learning?: LearningState;
   latestSolution?: Omit<CodingTutorSolution, "edge_cases">;
   history: { learner: string; tutor: string }[];
 }

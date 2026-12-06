@@ -67,6 +67,21 @@ describe("Phase 1B Coding Tutor workspace", () => {
     document.documentElement.removeAttribute("data-theme");
   });
 
+  it("offers optional follow-ups that preserve drafts and wait for explicit submission", async () => {
+    const calls = mockTutor(() => discussion());
+    const user = await start();
+    await discuss("What are stacks?");
+    fireEvent.change(message(), { target: { value: "Focus on the top item." } });
+    await user.click(screen.getByText("Ways to follow up"));
+    await user.click(screen.getByRole("button", { name: "Explain more simply" }));
+    expect(message()).toHaveValue("Please explain this more simply.\nFocus on the top item.");
+    expect(message()).toHaveFocus();
+    expect(calls).toHaveLength(1);
+    await user.click(send());
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toMatchObject({ action: "discuss", message: "Please explain this more simply.\nFocus on the top item." });
+  });
+
   it("sends arbitrary multiline questions and code, keeps hints available and never infers solution mode", async () => {
     const calls = mockTutor(() => discussion({
       feedback: "Kaunsa item pehle aata hai?",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { binaryWalkthrough, illustrativeWalkthrough, validateWalkthrough } from "@/lib/visualizations/walkthrough";
+import { searchWalkthrough, illustrativeWalkthrough, validateWalkthrough } from "@/lib/visualizations/walkthrough";
 import type { Visualization } from "@/lib/visualizations/schema";
 
 const source = "def visit(n):\n    if n:\n        return visit(n - 1)\n    return 0";
@@ -61,15 +61,29 @@ describe("educational walkthrough validation", () => {
     const viz: Visualization = {
       playback: "worked", plan: { ...diagram, type: "algorithm", algorithm: "binary", values: [1, 5, 8], target },
     };
-    const walkthrough = binaryWalkthrough(viz);
+    const walkthrough = searchWalkthrough(viz);
     expect(walkthrough?.source).toContain("def binary_search");
     expect(walkthrough?.steps[1]).toMatchObject({ iteration: 1, activeIndex: 1, condition: { result: false } });
     expect(walkthrough?.steps.at(-1)?.output).toBe(target === 8 ? "2" : "-1");
-    expect(binaryWalkthrough({ ...viz, playback: "guided" })?.steps).toHaveLength(2);
+    expect(searchWalkthrough({ ...viz, playback: "guided" })?.steps).toHaveLength(2);
+  });
+
+  it("derives linear-search comparisons and terminal output for unsorted and duplicate values", () => {
+    const visualization: Visualization = {
+      playback: "worked", plan: { ...diagram, type: "algorithm", algorithm: "linear", values: [8, 1, 8], target: 8 },
+    };
+    const worked = searchWalkthrough(visualization);
+    expect(worked?.source).toContain("enumerate(values)");
+    expect(worked?.steps[1]).toMatchObject({
+      line: 3, iteration: 1, activeIndex: 0, condition: { expression: "value == target", result: true },
+      variables: [{ name: "target", value: 8 }, { name: "index", value: 0 }, { name: "value", value: 8 }],
+    });
+    expect(worked?.steps.at(-1)).toMatchObject({ line: 4, output: "0", returns: true });
+    expect(searchWalkthrough({ ...visualization, playback: "guided" })?.steps).toHaveLength(1);
   });
 
   it("rejects unsorted reference inputs", () => {
-    expect(binaryWalkthrough({ playback: "worked", plan: {
+    expect(searchWalkthrough({ playback: "worked", plan: {
       ...diagram, type: "algorithm", algorithm: "binary", values: [8, 1], target: 8,
     } })).toBeUndefined();
   });

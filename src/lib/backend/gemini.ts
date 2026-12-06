@@ -231,7 +231,8 @@ export async function evaluateBinarySearchAttempt(params: {
 export async function generateTutorContent(
   prompt: string,
   config: Pick<GenerateContentConfig,
-    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens">
+    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens">,
+  signal?: AbortSignal
 ) {
   const {
     geminiApiKey,
@@ -252,6 +253,8 @@ export async function generateTutorContent(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(geminiTimeoutMs);
       const response = await ai.models.generateContent({
         model: geminiModel,
         contents: prompt,
@@ -259,7 +262,7 @@ export async function generateTutorContent(
           ...config,
           responseMimeType: "application/json",
           temperature: 0.35,
-          abortSignal: AbortSignal.timeout(geminiTimeoutMs),
+          abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         },
       });
       rawText = response.text;
@@ -267,6 +270,7 @@ export async function generateTutorContent(
       lastClassifiedError = undefined;
       break;
     } catch (error) {
+      signal?.throwIfAborted();
       lastClassifiedError = classifyGeminiError(error, geminiApiKey);
       const elapsedMs = Date.now() - evaluationStartedAt;
       const isRetryable =

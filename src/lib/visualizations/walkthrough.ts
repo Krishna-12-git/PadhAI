@@ -88,9 +88,18 @@ const binaryReference = [
   "    return -1",
 ].join("\n");
 
-export function binaryWalkthrough(visualization: Visualization) {
+const linearReference = [
+  "def linear_search(values, target):",
+  "    for index, value in enumerate(values):",
+  "        if value == target:",
+  "            return index",
+  "    return -1",
+].join("\n");
+
+export function searchWalkthrough(visualization: Visualization) {
   const { plan, playback } = visualization;
-  if (plan.type !== "algorithm" || plan.algorithm !== "binary" || plan.target === undefined) return;
+  if (plan.type !== "algorithm" || (plan.algorithm !== "binary" && plan.algorithm !== "linear") || plan.target === undefined) return;
+  const binary = plan.algorithm === "binary";
   const frames = buildFrames(visualization);
   if (!frames) return;
   const target = plan.target;
@@ -100,27 +109,31 @@ export function binaryWalkthrough(visualization: Visualization) {
     const range = visit?.range;
     const mid = visit?.operation === "visit" ? Number(visit.data) : undefined;
     const inspected = mid === undefined ? undefined : plan.values[mid];
-    const variables = [{ name: "target", value: target }, ...(range ? [
+    const variables = binary ? [{ name: "target", value: target }, ...(range ? [
       { name: "low", value: range[0] }, { name: "high", value: range[1] },
     ] : frame.operation === "initial" ? [{ name: "low", value: 0 }, { name: "high", value: plan.values.length - 1 }] : []),
-    ...(mid === undefined || frame.operation === "missing" ? [] : [{ name: "mid", value: mid }])];
+    ...(mid === undefined || frame.operation === "missing" ? [] : [{ name: "mid", value: mid }])]
+      : [{ name: "target", value: target }, ...(mid === undefined || frame.operation === "missing"
+        ? [] : [{ name: "index", value: mid }, { name: "value", value: inspected ?? null }])];
     const structure = { version: 1, type: "array", title: plan.title, description: plan.description, values: plan.values } as const;
     if (frame.operation === "initial") return {
-      line: 2, call: "binary_search(values, target)", structure, variables,
-      explanation: ["Set the initial bounds on the sorted input.", "क्रमबद्ध इनपुट की शुरुआती सीमाएँ तय करें।", "Sorted input ki initial bounds set karo."][locale],
+      line: 2, call: binary ? "binary_search(values, target)" : "linear_search(values, target)", structure, variables,
+      explanation: (binary
+        ? ["Set the initial bounds on the sorted input.", "क्रमबद्ध इनपुट की शुरुआती सीमाएँ तय करें।", "Sorted input ki initial bounds set karo."]
+        : ["Start scanning from the first item.", "पहले तत्व से जाँच शुरू करें।", "Pehle item se check shuru karo."])[locale],
     };
     if (frame.operation === "visit") return {
-      line: 5, variables, iteration: index, structure, activeIndex: mid,
+      line: binary ? 5 : 3, variables, iteration: index, structure, activeIndex: mid,
       explanation: frameCaption(frame, plan.locale),
-      condition: { expression: "values[mid] == target", result: inspected === target },
+      condition: { expression: binary ? "values[mid] == target" : "value == target", result: inspected === target },
     };
     return {
-      line: frame.operation === "found" ? 6 : 11, variables, returns: true, structure, activeIndex: frame.operation === "found" ? mid : undefined,
+      line: frame.operation === "found" ? (binary ? 6 : 4) : (binary ? 11 : 5), variables, returns: true, structure, activeIndex: frame.operation === "found" ? mid : undefined,
       explanation: frameCaption(frame, plan.locale),
       output: frame.operation === "found" ? String(mid) : "-1",
     };
   });
-  return validateWalkthrough({ version: 1, origin: "deterministic", playback, source: binaryReference, language: "python", steps })?.walkthrough;
+  return validateWalkthrough({ version: 1, origin: "deterministic", playback, source: binary ? binaryReference : linearReference, language: "python", steps })?.walkthrough;
 }
 
 export function illustrativeWalkthrough(raw: unknown, source: string, playback: EducationalWalkthrough["playback"], language?: EducationalWalkthrough["language"]) {
