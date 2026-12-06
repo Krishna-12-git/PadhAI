@@ -1,5 +1,6 @@
 import type { Visualization } from "@/lib/visualizations/schema";
 import { z } from "zod";
+import { assessmentActionSchema, type AssessmentView } from "@/lib/assessment/contract";
 import type { EducationalWalkthrough } from "@/lib/visualizations/walkthrough";
 import { CODE_LANGUAGE_IDS } from "@/lib/shared/code-languages";
 
@@ -28,6 +29,7 @@ export const CodingTutorRequestSchema = z.union([
     .refine((request) => !request.code_language || !!request.code, "A code language requires source code."),
   z.strictObject({ action: z.literal("get_solution"), session_id }),
   z.strictObject({ action: z.literal("reset"), session_id }),
+  assessmentActionSchema,
 ]);
 
 export const DiscussionOutputSchema = z.strictObject({
@@ -57,6 +59,7 @@ export type CodingTutorSolution = z.infer<typeof SolutionOutputSchema>;
 
 export type CodingTutorRequest = z.input<typeof CodingTutorRequestSchema>;
 export type CodingTutorResponse =
-  | ({ mode: "discussion"; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & z.infer<typeof DiscussionOutputSchema>)
+  | ({ mode: "discussion"; assessment?: AssessmentView; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & z.infer<typeof DiscussionOutputSchema>)
   | ({ mode: "solution"; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & CodingTutorSolution)
+  | { mode: "assessment"; assessment: AssessmentView | null }
   | { ok: true; reset: true };

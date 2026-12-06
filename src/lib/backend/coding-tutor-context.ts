@@ -1,5 +1,6 @@
 import type { CodeLanguage } from "@/lib/shared/code-languages";
 import { BINARY_SEARCH_LESSON } from "@/lib/shared/constants";
+import type { AssessmentEvidence, AssessmentSession } from "./assessment";
 import type { LearningState } from "./learning/state";
 import type { CodingTutorSolution } from "./coding-tutor-contract";
 
@@ -13,6 +14,8 @@ export interface CodingTutorContext {
   learnerCodeLanguage?: CodeLanguage;
   activeTopic?: string;
   learning?: LearningState;
+  assessment?: AssessmentSession;
+  assessmentEvidence?: AssessmentEvidence[];
   latestSolution?: Omit<CodingTutorSolution, "edge_cases">;
   history: { learner: string; tutor: string }[];
 }

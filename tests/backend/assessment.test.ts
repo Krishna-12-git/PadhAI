@@ -1,0 +1,253 @@
+// @vitest-environment node
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
+vi.mock("@google/genai", async (original) => ({
+  ...await original<typeof import("@google/genai")>(),
+  GoogleGenAI: class { models = { generateContent: generate }; },
+}));
+
+import { POST } from "@/app/api/tutor/v2/route";
+import { ASSESSMENT_TTL_MS } from "@/lib/assessment/contract";
+import { answerDigest, asksForPractice, assessmentTargetDifficulty, gradeObjective, parseAssessment } from "@/lib/backend/assessment";
+import { clearBackendStoresForTest } from "@/lib/backend/limits";
+
+const prose = { feedback: "Here is some practice.", hint: null, snippet: null, disposition: "on_topic", topic: "Queues" };
+const single = {
+  type: "single", concept: "FIFO", difficulty: "introductory", prompt: "A counter takes ticket 7, then 9. Which ticket goes first?",
+  options: ["Ticket 9", "Ticket 7"], key: 1, rationale: "Ticket 7 entered first, so FIFO serves it first.",
+} as const;
+const multiple = {
+  type: "multiple", concept: "Queue operations", difficulty: "intermediate", prompt: "Which operations belong to a FIFO queue?",
+  options: ["Add at the back", "Add at the front", "Remove from the front"], key: [0, 2], rationale: "Append at the back and remove at the front.",
+} as const;
+const reasoning = {
+  type: "short", concept: "Ring buffer", difficulty: "advanced",
+  prompt: "Why might a ring buffer waste a slot?", rubric: "Explain distinguishing full from empty when both pointers coincide.",
+} as const;
+const yesNo = {
+  type: "boolean", concept: "FIFO", difficulty: "introductory", prompt: "If Mina entered before Sam, does a FIFO queue serve Mina first?",
+  key: true, rationale: "The earliest arrival goes first.",
+} as const;
+const envelope = (object: object) => ({ text: JSON.stringify(object) });
+const plan = (...questions: object[]) => envelope({ ...prose, assessment_plan: JSON.stringify(questions) });
+function request(session_id: string, body: object, signal?: AbortSignal) {
+  return new Request("https://example.test/api/tutor/v2", { method: "POST", body: JSON.stringify({ session_id, ...body }), signal });
+}
+const prompt = () => generate.mock.lastCall?.[0];
+const payload = () => JSON.parse(prompt().contents);
+
+describe("session-authoritative optional practice", () => {
+  let session: string;
+  const send = (body: object, signal?: AbortSignal) => POST(request(session, body, signal));
+  beforeEach(() => {
+    clearBackendStoresForTest();
+    session = randomUUID();
+    vi.stubEnv("GEMINI_API_KEY", "mock-only-assessment-secret");
+    generate.mockReset().mockResolvedValue(envelope(prose));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  async function start(...questions: object[]) {
+    generate.mockResolvedValueOnce(plan(...questions));
+    const res = await send({ message: "Please quiz me on queues." });
+    expect(res.status).toBe(200);
+    return (await res.json()).assessment;
+  }
+
+  it("generates only on opt-in, redacts all keys and future questions, then grades locally", async () => {
+    generate.mockResolvedValueOnce(plan(single));
+    expect(await (await send({ message: "Explain why queues are useful." })).json()).not.toHaveProperty("assessment");
+    generate.mockResolvedValueOnce(plan(single));
+    expect(await (await send({ message: "Please do not give me a practice question." })).json()).not.toHaveProperty("assessment");
+    const assessment = await start(single, multiple);
+    expect(assessment).toMatchObject({ questionIndex: 0, total: 2, question: { prompt: single.prompt } });
+    expect(JSON.stringify(assessment)).not.toMatch(/rationale|rubric|"key"|Correct Option|Queue operations/);
+    expect(prompt().config.responseJsonSchema.properties).toHaveProperty("assessment_plan");
+    const initialCalls = generate.mock.calls.length;
+    const answer = { action: "assess_answer", assessment_id: assessment.id, question_index: 0, answer: 0 };
+    const evaluated = await (await send(answer)).json();
+    expect(evaluated.assessment.result).toEqual({ outcome: "needs_practice", feedback: single.rationale, method: "objective" });
+    expect(await (await send(answer)).json()).toEqual(evaluated);
+    expect((await send({ ...answer, answer: 1 })).status).toBe(409);
+    expect(generate).toHaveBeenCalledTimes(initialCalls);
+
+    const next = { action: "assess_next", assessment_id: assessment.id, question_index: 0 };
+    const second = await (await send(next)).json();
+    expect(second.assessment.question.prompt).toBe(multiple.prompt);
+    expect(await (await send(next)).json()).toEqual(second);
+    expect((await send(answer)).status).toBe(409);
+    const result = await (await send({ ...answer, question_index: 1, answer: [2, 0] })).json();
+    expect(result.assessment.summary).toEqual(["needs_practice", "correct"]);
+    expect(result.assessment.result.method).toBe("objective");
+    await send({ message: "Explain this again." });
+    expect(payload().assessmentEvidence).toMatchObject([
+      { concept: "FIFO", difficulty: "introductory", outcome: "needs_practice", method: "objective" },
+      { concept: "Queue operations", difficulty: "intermediate", outcome: "correct", method: "objective" },
+    ]);
+    expect(payload()).not.toHaveProperty("assessment");
+    expect(prompt().contents).not.toContain(single.rationale);
+  });
+
+  it("recognizes opt-in practice format modifiers without turning conceptual questions into quizzes", () => {
+    expect(asksForPractice("Please give me a beginner true or false practice question.")).toBe(true);
+    expect(asksForPractice("Please give me one advanced short-answer practice question in Hindi.")).toBe(true);
+    expect(asksForPractice("Explain what a quiz is.")).toBe(false);
+    expect(asksForPractice("Please do not give me a practice question.")).toBe(false);
+    expect(asksForPractice("Can you quiz me on arrays?")).toBe(true);
+  });
+
+  it("nudges difficulty conservatively and honors an explicit request", () => {
+    const result = { question: "fifo order question", concept: "FIFO", difficulty: "intermediate", outcome: "correct", method: "objective" } as const;
+    expect(assessmentTargetDifficulty("Quiz me", [result])).toBe("intermediate");
+    expect(assessmentTargetDifficulty("Quiz me", [result, result])).toBe("advanced");
+    expect(assessmentTargetDifficulty("Quiz me", [result, { ...result, outcome: "needs_practice" }])).toBe("introductory");
+    expect(assessmentTargetDifficulty("Quiz me at beginner level", [result, result])).toBe("introductory");
+  });
+
+  it("rejects repeated prompts and Romanized prompts when Hindi script is requested", () => {
+    const prior = { question: "a counter takes ticket 7 then 9 which ticket goes first", concept: "FIFO",
+      difficulty: "introductory", outcome: "correct", method: "objective" } as const;
+    expect(parseAssessment(JSON.stringify([single]), "", "Another concept", 1, undefined, [prior])).toBeUndefined();
+    expect(parseAssessment(JSON.stringify([single]), "", "Another concept", 1, undefined, [], "Hindi")).toBeUndefined();
+    expect(parseAssessment(JSON.stringify([{ ...yesNo, prompt: "क्या पहले आने वाला व्यक्ति पहले जाएगा?" }]),
+      "", "Another concept", 1, undefined, [], "Hindi")).toHaveLength(1);
+  });
+
+  it("suppresses surrounding model prose that could reveal the answer before submission", async () => {
+    generate.mockResolvedValueOnce(envelope({ ...prose, feedback: "The answer is Ticket 7.",
+      hint: "Choose Ticket 7.", assessment_plan: JSON.stringify([single]) }));
+    const result = await (await send({ message: "Quiz me on queues." })).json();
+    expect(result.assessment).toBeDefined();
+    expect(result.feedback).not.toContain("Ticket 7");
+    expect(result.hint).toBeNull();
+  });
+
+  it("grades exact multi-selection, partial matches and boolean values including false", () => {
+    const parsed = parseAssessment(JSON.stringify([{ ...multiple, key: [0, 2] }, yesNo]), "", "Other problem", 2)!;
+    if (parsed[0].type !== "multiple" || parsed[1].type !== "boolean") throw new Error("Invalid fixture");
+    expect(gradeObjective(parsed[0], [0]).outcome).toBe("partial");
+    expect(gradeObjective(parsed[0], [1]).outcome).toBe("needs_practice");
+    expect(gradeObjective(parsed[0], [0, 2]).outcome).toBe("correct");
+    expect(answerDigest(parsed[0], [0, 2])).toBe(answerDigest(parsed[0], [2, 0]));
+    expect(answerDigest(parsed[1], false)).toBeDefined();
+    expect(gradeObjective(parsed[1], true).outcome).toBe("correct");
+  });
+
+  it("rejects bad keys, duplicated options, oversized plans, and interactive or malformed diagrams", () => {
+    const broken = [
+      [{ ...single, key: 4 }], [{ ...single, options: ["First", "first "] }], [{ ...multiple, key: [0, 0] }],
+      [{ ...multiple, key: [0, 1, 3] }], [{ ...reasoning, rubric: "" }], [single, single],
+      [{ ...yesNo, key: "true" }],
+      [{ ...single, prompt: "Solve exactly the previous problem and show the entire answer." }],
+      [{ ...single, diagram: { version: 1, type: "algorithm", title: "Answer", description: "Shows answer.", algorithm: "linear", values: [1], target: 1 } }],
+      Array.from({ length: 4 }, () => single),
+    ];
+    for (const value of broken) expect(parseAssessment(JSON.stringify(value), "", "Solve exactly the previous problem and show the entire answer.", 3)).toBeUndefined();
+    expect(parseAssessment("😀".repeat(8_000), "", "Other problem", 3)).toBeUndefined();
+    expect(parseAssessment(JSON.stringify([{ ...yesNo, diagram: { version: 1, type: "array", title: "Items", description: "Two values.", values: [1, 2] } }]), "", "Other problem", 3)).toHaveLength(1);
+  });
+
+  it("falls back to prose on malformed generation, off-topic replies or scripted practice", async () => {
+    generate.mockResolvedValueOnce(plan({ ...single, key: 8 }));
+    expect(await (await send({ message: "Quiz me." })).json()).toEqual({ mode: "discussion", feedback: prose.feedback, hint: null, snippet: null });
+    generate.mockResolvedValueOnce(envelope({ ...prose, disposition: "off_topic", assessment_plan: JSON.stringify([single]) }));
+    expect(await (await send({ message: "Quiz me." })).json()).not.toHaveProperty("assessment");
+    const other = randomUUID();
+    generate.mockResolvedValueOnce(plan(single));
+    expect(await (await POST(request(other, { message: "Quiz me.", preset: "binary-search-31" }))).json()).not.toHaveProperty("assessment");
+    expect(prompt().config.responseJsonSchema.properties).not.toHaveProperty("assessment_plan");
+  });
+
+  it("rejects cross-session, stale, dismissed, expired, and reset submissions", async () => {
+    const assessment = await start(single);
+    const submit = { action: "assess_answer", assessment_id: assessment.id, question_index: 0, answer: 1 };
+    expect((await POST(request(randomUUID(), submit))).status).toBe(409);
+    expect((await send({ ...submit, question_index: 1 })).status).toBe(409);
+    expect((await send({ ...submit, answer: true })).status).toBe(400);
+    expect(await (await send({ action: "assess_dismiss", assessment_id: assessment.id })).json()).toEqual({ mode: "assessment", assessment: null });
+    expect((await send(submit)).status).toBe(409);
+
+    const expired = await start(single);
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + ASSESSMENT_TTL_MS + 1);
+    expect((await send({ ...submit, assessment_id: expired.id })).status).toBe(409);
+    vi.useRealTimers();
+    const old = await start(single);
+    generate.mockResolvedValueOnce(envelope({ ...prose, disposition: "switch_topic", topic: "Trees" }));
+    await send({ message: "Switch to trees." });
+    expect((await send({ ...submit, assessment_id: old.id })).status).toBe(409);
+    const beforeReset = await start(single);
+    await send({ action: "reset" });
+    expect((await send({ ...submit, assessment_id: beforeReset.id })).status).toBe(409);
+  });
+
+  it("preserves explicit solution gating and supplies existing learning evidence to the practice prompt", async () => {
+    const message = "I think I should remove the newest first.";
+    generate.mockResolvedValueOnce(envelope({ ...prose, learning_update: JSON.stringify({
+      strategy: "correction",
+      misconception: { concept: "FIFO", summary: "Confuses removal order", status: "open", evidence: { from: "message", quote: message } },
+    }) }));
+    await send({ message });
+    const generated = await start(single);
+    expect(generated.question.concept).toBe("FIFO");
+    expect(payload().learning.misconceptions[0].concept).toBe("FIFO");
+    expect(prompt().config.systemInstruction).toContain("Never reproduce the active exercise");
+    await send({ action: "assess_answer", assessment_id: generated.id, question_index: 0, answer: 1 });
+    await send({ message: "Give me the full solution through practice." });
+    expect(payload().learning.misconceptions[0].status).toBe("open");
+    expect(prompt().config.responseJsonSchema.properties).not.toHaveProperty("source_code");
+  });
+
+  it("uses fallible AI feedback for short responses and allows a retry after a malformed evaluation", async () => {
+    const assessment = await start(reasoning);
+    const answer = { action: "assess_answer", assessment_id: assessment.id, question_index: 0, answer: "It reserves space to tell full from empty." };
+    generate.mockResolvedValueOnce(envelope({ outcome: "100%", feedback: "Great" }));
+    expect((await send(answer)).status).toBe(502);
+    generate.mockResolvedValueOnce(envelope({ outcome: "partial", feedback: "Describe what equal pointers mean when a slot is reserved.", nextFocus: "Compare pointer states" }));
+    const result = await (await send(answer)).json();
+    expect(result.assessment.result).toMatchObject({ outcome: "partial", method: "ai" });
+    expect(payload()).toMatchObject({ answer: answer.answer, rubric: reasoning.rubric });
+    expect(payload()).not.toHaveProperty("activeProblem");
+    const count = generate.mock.calls.length;
+    await send(answer);
+    expect(generate).toHaveBeenCalledTimes(count);
+  });
+
+  it("leaves cancelled or stale evaluation results uncommitted while normal discussion remains available", async () => {
+    const assessment = await start(reasoning);
+    const answer = { action: "assess_answer", assessment_id: assessment.id, question_index: 0, answer: "It reserves a slot." };
+    const controller = new AbortController();
+    let release!: () => void;
+    const deferred = () => new Promise((resolve) => {
+      release = () => resolve(envelope({ outcome: "partial", feedback: "Explain the pointer condition too." }));
+    });
+    generate.mockImplementationOnce(deferred);
+    const cancelled = send(answer, controller.signal);
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    controller.abort();
+    release();
+    expect((await cancelled).status).toBe(408);
+
+    release = undefined!;
+    generate.mockImplementationOnce(deferred);
+    const stale = send(answer);
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    generate.mockResolvedValueOnce(envelope({ ...prose, disposition: "switch_topic", topic: "Trees" }));
+    expect((await send({ message: "Switch to trees." })).status).toBe(200);
+    release();
+    expect((await stale).status).toBe(409);
+    await send({ message: "Let's keep discussing trees." });
+    expect(payload()).not.toHaveProperty("assessmentEvidence");
+  });
+
+  it("honors an explicitly requested assessment language", async () => {
+    generate.mockResolvedValueOnce(plan(yesNo));
+    await send({ message: "Please quiz me on queues in Hindi." });
+    expect(prompt().config.systemInstruction).toContain("explicitly requested Hindi");
+  });
+});

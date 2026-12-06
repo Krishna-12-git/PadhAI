@@ -6,6 +6,7 @@ import type { CodingTutorContext } from "./coding-tutor-context";
 import { parseVisualization, VISUALIZATION_INSTRUCTION } from "./visualization-prompt";
 import { parseLearningUpdate, teachingGuidance } from "./learning/state";
 import { ADAPTIVE_DISCUSSION } from "./learning/prompt";
+import { ASSESSMENT_INSTRUCTION, asksForPractice, assessmentTargetDifficulty, parseAssessment } from "./assessment";
 import { generateTutorContent } from "./gemini";
 
 const COMMON_INSTRUCTION = `You are PadhAI, a friendly, knowledgeable peer or supportive college senior.
@@ -85,7 +86,7 @@ function violatesDiscussionPolicy(
 
 function requestedLanguage(message: string | undefined) {
   // A language preference is advisory for prose only and cannot select a tutor mode.
-  const matches = message?.matchAll(/\b(?:answer|explain|respond|reply|write|describe|show|use|tell)\b[^.!?\n]{0,72}?\bin (English|Hindi|Hinglish)\b|\b(English|Hindi|Hinglish)\s+only\b/gi);
+  const matches = message?.matchAll(/\b(?:answer|explain|respond|reply|write|describe|show|use|tell|quiz me|ask|switch)\b[^.!?\n]{0,72}?\b(?:in|to) (English|Hindi|Hinglish)\b|\b(English|Hindi|Hinglish)\s+only\b/gi);
   if (!matches) return undefined;
   const match = Array.from(matches).at(-1);
   const name = (match?.[1] ?? match?.[2])?.toLowerCase();
@@ -100,7 +101,9 @@ export async function runCodingTutor(
 ) {
   const discussion = action === "discuss";
   // Only discussion needs the previously shown answer. Keep it out of solution generation.
-  const { latestSolution, learning, ...rest } = context;
+  const { latestSolution, learning, assessmentEvidence } = context;
+  // Explicit projection keeps server-only questions, answer keys and results out of ordinary tutor calls.
+  const { activeProblem, preset, learnerCode, learnerCodeLanguage, activeTopic, history } = context;
   const guidance = teachingGuidance(turn?.message, learning, turn?.learnerCodeUpdated);
   const currentLearning = guidance.clearInference && learning
     ? { ...learning, familiarity: undefined, misconceptions: [], revisit: undefined } : learning;
@@ -117,19 +120,22 @@ export async function runCodingTutor(
   const wantsWalkthrough = turn?.walkthroughRequested || asksForWalkthrough(
     discussion ? turn?.message : context.history.at(-1)?.learner ?? context.activeProblem
   );
+  const wantsPractice = discussion && !context.preset && asksForPractice(turn?.message);
+  const targetDifficulty = wantsPractice ? assessmentTargetDifficulty(turn?.message, assessmentEvidence) : undefined;
   const outputSchema = (discussion ? DiscussionProviderSchema : SolutionOutputSchema).extend({
+    ...(wantsPractice ? { assessment_plan: z.string().nullable().describe("Serialized standalone educational practice questions, or null.") } : {}),
     ...(discussion ? { learning_update: z.string().nullable().describe("Serialized evidence-based teaching observations, or null.") } : {}),
     ...(wantsWalkthrough ? { walkthrough_steps: z.string().nullable().describe("Serialized JSON educational walkthrough steps or null.") } : {}),
     visualization_plan: z.string().nullable().describe("Serialized JSON educational plan, or null when irrelevant or unsupported."),
   });
   const { rawText, finishReason, geminiApiKey } = await generateTutorContent(
     JSON.stringify({
-      ...rest, latestSolution: discussion ? latestSolution : undefined, ...turn,
-      ...(discussion ? { learning: currentLearning, teachingGuidance: guidance } : { teachingPreferences: learning?.stated }),
+      activeProblem, preset, learnerCode, learnerCodeLanguage, activeTopic, history, latestSolution: discussion ? latestSolution : undefined, ...turn,
+      ...(discussion ? { learning: currentLearning, teachingGuidance: guidance, assessmentEvidence, assessmentTargetDifficulty: targetDifficulty } : { teachingPreferences: learning?.stated }),
     }),
     {
       systemInstruction: (discussion ? DISCUSSION_INSTRUCTION + ADAPTIVE_DISCUSSION : SOLUTION_INSTRUCTION + "\nRespect any stated teachingPreferences when choosing depth and explanation style.") + VISUALIZATION_INSTRUCTION
-        + (discussion ? retryInstruction : "") + (wantsWalkthrough ? WALKTHROUGH_INSTRUCTION : "") + languageInstruction,
+        + (discussion ? retryInstruction : "") + (wantsWalkthrough ? WALKTHROUGH_INSTRUCTION : "") + (wantsPractice ? ASSESSMENT_INSTRUCTION : "") + languageInstruction,
       responseJsonSchema: z.toJSONSchema(outputSchema),
       maxOutputTokens: discussion ? 4096 : 8192,
     }, signal
@@ -148,7 +154,7 @@ export async function runCodingTutor(
   }
 
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const { visualization_plan: rawPlan, walkthrough_steps: rawSteps, learning_update: rawLearning, ...prose } = data as Record<string, unknown>;
+  const { visualization_plan: rawPlan, walkthrough_steps: rawSteps, learning_update: rawLearning, assessment_plan: rawAssessment, ...prose } = data as Record<string, unknown>;
   if (discussion) {
     const result = DiscussionProviderSchema.safeParse(prose);
     if (!result.success) return null;
@@ -166,7 +172,19 @@ export async function runCodingTutor(
     const learningUpdate = disposition === "off_topic" || !turn ? undefined : parseLearningUpdate(rawLearning, {
       message: turn.message, code: currentSource,
     }, geminiApiKey);
-    return { mode: "discussion" as const, ...output, disposition, topic, learningUpdate,
+    const assessmentQuestions = wantsPractice && disposition !== "off_topic"
+      ? parseAssessment(rawAssessment, geminiApiKey, context.activeProblem, /\bquiz\b/i.test(turn?.message ?? "") ? 3 : 1,
+        context.latestSolution?.source_code, disposition === "switch_topic" ? undefined : assessmentEvidence, language) : undefined;
+    if (assessmentQuestions) {
+      // The authored assessment and its answer key share a generation. Keep surrounding model
+      // prose and unrelated artifacts out of the initial practice payload.
+      const feedback = language === "Hindi" || /[\u0900-\u097f]/u.test(turn?.message ?? "")
+        ? "अभ्यास का सवाल तैयार है। इसे अभी कर सकते हैं या चर्चा जारी रख सकते हैं।"
+        : language === "Hinglish" ? "Practice question ready hai. Try karo, ya discussion continue karo."
+          : "Your practice is ready. Try it now or keep discussing.";
+      return { mode: "discussion" as const, feedback, hint: null, snippet: null, disposition, topic, learningUpdate, assessmentQuestions };
+    }
+    return { mode: "discussion" as const, ...output, disposition, topic, learningUpdate, assessmentQuestions,
       ...(walkthrough ? { walkthrough } : {}), ...(visualization && walkthrough?.origin !== "deterministic" ? { visualization } : {}) };
   }
 

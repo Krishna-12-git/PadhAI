@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { AssessmentView } from "@/lib/assessment/contract";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CodingTutorError, requestCodingTutor, type TutorContextMetadata } from "@/lib/frontend/coding-tutor-client";
@@ -9,6 +10,7 @@ import { appendDictation } from "@/lib/frontend/speech-recognition";
 import { VoiceInput } from "./voice/VoiceInput";
 import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
+const AssessmentCard = dynamic(() => import("./assessment/AssessmentCard").then((module) => module.AssessmentCard));
 const ExecutionLabStage = dynamic(
   () => import("./ExecutionLabStage").then((module) => module.ExecutionLabStage),
   { loading: () => <p role="status" className="p-8 text-center">Loading Binary Search Lab…</p> }
@@ -36,11 +38,13 @@ const TEACHING_FOLLOW_UPS = [
   ["Visualize this", "Please visualize this with a guided diagram."],
   ["Give me a hint", "Please give me one hint."],
   ["Go deeper", "Please explain this in more depth."],
+  ["Try a practice question", "Please give me a practice question on this topic."],
 ] as const;
 const SECONDARY_BUTTON = "min-h-10 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold hover:border-[var(--accent-lavender)] disabled:opacity-45";
 const TEXTAREA = "block w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)]";
 
 export function CodingTutorWorkspace() {
+  const [practice, setPractice] = useState<{ assessment: AssessmentView; sessionId: string } | null>(null);
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [draft, setDraft] = useState("");
   const [code, setCode] = useState("");
@@ -189,6 +193,7 @@ export function CodingTutorWorkspace() {
       if (result.mode === "reset") {
         session.current = null;
         setEntries([]);
+        setPractice(null);
         setContext(EMPTY_CONTEXT);
         setPreset(false);
         setShowLab(false);
@@ -207,7 +212,8 @@ export function CodingTutorWorkspace() {
         const learner: ConversationEntry = {
           id: ++sequence.current, mode: "learner", message, code: submittedCode.trim() ? submittedCode : undefined,
         };
-        const { context: nextContext, ...reply } = result;
+        const { context: nextContext, assessment: practice, ...reply } = result;
+        if (practice || nextContext.switched) setPractice(practice ? { assessment: practice, sessionId: session_id } : null);
         const mentor = { ...reply, id: ++sequence.current };
         setEntries((current) => [
           ...(nextContext.switched ? current.filter((entry) => entry.mode !== "solution") : current),
@@ -225,7 +231,7 @@ export function CodingTutorWorkspace() {
           setDraft((current) => current === draft ? "" : current);
           setCode((current) => current === code ? "" : current);
         }
-      } else {
+      } else if (result.mode === "solution") {
         const entry = { ...result, id: ++sequence.current };
         setEntries((current) => [...current, entry].slice(-MAX_VISIBLE_ENTRIES));
       }
@@ -238,6 +244,7 @@ export function CodingTutorWorkspace() {
         setRetryAt(failure.retryAt);
         if (failure.unavailable) {
           setNeedsReset(true);
+          setPractice(null);
           setContext(EMPTY_CONTEXT);
           setShowLab(false);
         }
@@ -344,6 +351,18 @@ export function CodingTutorWorkspace() {
           }}>Jump to latest</button>
         </div>}
 
+        {practice && pending !== "reset" && !needsReset && <AssessmentCard
+          assessment={practice.assessment} sessionId={practice.sessionId} busy={busy || throttled}
+          onChange={(next) => setPractice((current) => current?.assessment.id === practice.assessment.id
+            ? next ? { ...current, assessment: next } : null : current)}
+          onRetry={(concept) => {
+            setDraft((current) => {
+              const prompt = `Please give me another practice question on ${concept}.`;
+              const next = current ? `${prompt}\n${current}` : prompt;
+              return next.length <= MAX_MESSAGE_CHARS ? next : current;
+            });
+            composer.current?.focus();
+          }} />}
         <form onSubmit={submit} className="space-y-3 border-t border-[var(--border-hairline)] p-4 sm:p-5">
           {pending && <p role="status" className="text-sm font-medium text-[var(--accent-lavender-strong)]">
             {pending === "reset" ? "Starting a new conversation…" : pending === "get_solution" ? "Working through the solution…" : "PadhAI is thinking…"}

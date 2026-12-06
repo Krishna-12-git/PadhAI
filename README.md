@@ -506,3 +506,32 @@ explanations use the existing eight-exchange, 24,000-character history budget.
 Quote matching grounds the source of an observation. It cannot prove the model’s
 interpretation of that quote. If a visualization is invalid the prose remains.
 Binary and linear search can display deterministic reference dry runs.
+
+## Optional active learning
+
+Ask PadhAI for a practice question, a concept check, or a quiz. For example,
+“Please give me a beginner practice question about queue order” or “Quiz me on
+linked lists.” The **Ways to follow up** control can draft a request. It leaves
+sending and code sharing under the learner's control.
+
+Assessments can use single choice, multiple selection, true/false, or short
+reasoning. Questions can include a read-only code sample, output prediction,
+or a static educational diagram. The server stores the answer key or rubric
+and returns only the currently available question. It grades objective answers
+locally against that key. Short reasoning uses one additional Gemini call and
+is labeled AI-assisted feedback. Neither path executes code or assigns an
+academic grade. Generated questions and keys can contain semantic errors even
+when structurally valid.
+
+Submit explicitly, advance after feedback, skip any card, or draft a new
+practice question without overwriting the chat composer. One current card or
+quiz per session contains up to three questions and expires after 15 minutes.
+The structured plan is limited to 16 KiB and a short answer to 1,200 code units.
+At most four recent outcomes inform later teaching. Typed answers are not
+stored in session history. Short answers are sent to Gemini for that turn.
+Topic switching and **New Conversation** clear the relevant assessment state.
+
+Practice is opt-in. It uses separate examples and leaves the usual **Get Solution**
+gate in place for the active exercise. The scripted Binary Search exercise
+keeps its existing guided workflow. Schema validation cannot guarantee semantic
+spoiler prevention or model accuracy.

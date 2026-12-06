@@ -65,7 +65,7 @@ runtime restrictions before starting.
 ## Adaptive learning
 
 **Completed and verified for the implementation checkpoint.** Phase 8 is
-uncommitted on `feature/padhai-v2-adaptive-learning`, based on `24b700f`.
+recorded at `2418b44` on `feature/padhai-v2-adaptive-learning`.
 It adds bounded in-memory topic evidence, revisable misconception observations,
 explicit session preferences, optional follow-ups and deterministic linear-search
 walkthroughs. All 196 tests passed with 92.52% line coverage. Browser fixtures
@@ -77,10 +77,28 @@ server suggested a different method or drifted from the learner's latest
 language. Quote checks establish where evidence came from, while interpretation
 and teaching quality remain production acceptance items.
 
-**Planned.** Improve optional active-learning and concept assessment workflows,
-practice questions and quizzes. Design persistent progress and revision with
-explicit privacy controls before adding storage or profiles. These remain separate
-from the session adaptation and the technical free-tier quotas.
+## Active learning and assessments
+
+**Completed and verified for the implementation checkpoint.** Phase 9 is
+uncommitted on `feature/padhai-v2-active-learning`, based on `2418b44`.
+Optional practice includes single choice, multiple selection, true/false,
+short reasoning, code reading, output prediction and eligible static diagrams.
+One server-owned assessment is active per session. Objective answers are graded
+locally. Open reasoning has labeled AI-assisted feedback. All 210 tests passed
+with 92.63% line and 83.40% branch coverage. Mocked browser fixtures checked
+desktop, tablet and mobile widths in both themes. Live smoke tests passed an
+incorrect-to-correct FIFO retry, a multiple-select code-reading question, and
+a Hindi reasoning question and evaluation. Earlier tests found a near-duplicate
+retry, imprecise printer completion wording and Hindi script drift.
+Generated question meaning, rubric correctness, alternate reasoning, semantic
+spoilers, language consistency and broader assessment sampling remain acceptance
+items. Default Turbopack hit the sandbox port-binding restriction and the
+one-off Webpack build passed. No paid services or dependencies were added.
+
+**Planned.** Design persistent progress, personalized revision and spaced
+repetition, learning history, and privacy controls before adding profiles or
+storage. Continue evaluating question diversity, format coverage, difficulty
+adaptation, and open-ended feedback across future subject areas.
 
 ## Tutor and visualization quality
 

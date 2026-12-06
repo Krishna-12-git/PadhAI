@@ -82,6 +82,42 @@ describe("Phase 1B Coding Tutor workspace", () => {
     expect(calls[1]).toMatchObject({ action: "discuss", message: "Please explain this more simply.\nFocus on the top item." });
   });
 
+  it("supports keyboard practice, explicit grading, and retry drafts without overwriting chat", async () => {
+    const card = {
+      id: crypto.randomUUID(), questionIndex: 0, total: 1, expiresAt: Date.now() + 60_000,
+      question: { type: "multiple", concept: "Queue order", difficulty: "introductory",
+        prompt: "Pick queue operations.", options: ["Add at the back", "Remove from the front", "Remove the latest item"] },
+    };
+    const calls = mockTutor((input) => {
+      if (input.action === "assess_answer") return Response.json({
+        mode: "assessment", assessment: { ...card, result: {
+          outcome: "correct", method: "objective", feedback: "A queue is FIFO.",
+        }, summary: ["correct"] },
+      });
+      if (input.action === "assess_dismiss") return Response.json({ mode: "assessment", assessment: null });
+      return Response.json({
+        mode: "discussion", feedback: "Try an optional question.", hint: null, snippet: null, assessment: card,
+      }, { headers: { "X-PadhAI-Active-Problem": "true" } });
+    });
+    const user = await start();
+    await discuss("Please quiz me on queues.");
+    const practice = within(await screen.findByRole("region", { name: "Concept practice" }));
+    fireEvent.change(message(), { target: { value: "My other question" } });
+    const option = practice.getByRole("checkbox", { name: "Add at the back" });
+    option.focus();
+    await user.keyboard(" ");
+    await user.click(practice.getByRole("checkbox", { name: "Remove from the front" }));
+    expect(calls).toHaveLength(1);
+    await user.click(practice.getByRole("button", { name: "Submit answer" }));
+    expect(await practice.findByText("Correct")).toBeVisible();
+    expect(calls[1]).toMatchObject({ action: "assess_answer", answer: [0, 1] });
+    await user.click(practice.getByRole("button", { name: "Draft similar practice request" }));
+    expect(message()).toHaveValue("Please give me another practice question on Queue order.\nMy other question");
+    expect(calls).toHaveLength(2);
+    await user.click(practice.getByRole("button", { name: "Dismiss practice" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Concept practice" })).toBeNull());
+  });
+
   it("sends arbitrary multiline questions and code, keeps hints available and never infers solution mode", async () => {
     const calls = mockTutor(() => discussion({
       feedback: "Kaunsa item pehle aata hai?",
