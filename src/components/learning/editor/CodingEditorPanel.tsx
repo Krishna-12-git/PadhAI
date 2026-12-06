@@ -3,15 +3,13 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CODE_LANGUAGES, CODE_LANGUAGE_IDS, type CodeLanguage } from "@/lib/shared/code-languages";
-import type { TutorExecutionContext } from "@/lib/shared/execution-contract";
-import { ExecutionPanel } from "./ExecutionPanel";
 import { CodeMirrorSurface } from "./CodeMirrorSurface";
 
 export interface EditorDiscussion {
   message: string;
   code: string;
   language: CodeLanguage;
-  executionContext?: TutorExecutionContext;
+  walkthrough?: true;
 }
 
 export interface TutorCodeInsertion {
@@ -80,16 +78,18 @@ export function CodingEditorPanel({
     onDismissInsertion();
   }
 
-  async function discuss(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function shareDraft(walkthrough = false) {
     if (busy || previousScope || !source.trim() || source.length > MAX_CODE_CHARS) return;
     const submitted = activeQuestion;
     const accepted = await onDiscuss({
-      message: submitted.trim() ? submitted : "Can you review my approach and give me a hint?",
+      message: walkthrough
+        ? ["Show an educational dry run of my code as a guided hint.", submitted.trim()].filter(Boolean).join(" ").slice(0, MAX_MESSAGE_CHARS)
+        : submitted.trim() || "Can you review my approach and give me a hint?",
+      ...(walkthrough ? { walkthrough: true } : {}),
       code: source,
       language,
     });
-    if (accepted) {
+    if (accepted && !walkthrough) {
       setQuestion((current) => current.scope === scope && current.text === submitted ? { text: "", scope } : current);
     }
   }
@@ -156,7 +156,7 @@ export function CodingEditorPanel({
     </div>
     {status && <p role="status" className="px-4 pb-2 text-sm text-[var(--accent-lavender-strong)] sm:px-5">{status}</p>}
 
-    <form onSubmit={discuss} className="space-y-2 border-t border-[var(--border-hairline)] p-4 sm:p-5">
+    <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void shareDraft(); }} className="space-y-2 border-t border-[var(--border-hairline)] p-4 sm:p-5">
       <label htmlFor="editor-question" className="block text-sm font-semibold">What would you like to discuss about this code?</label>
       <textarea id="editor-question" rows={2} maxLength={MAX_MESSAGE_CHARS}
         value={activeQuestion} onChange={(event) => setQuestion({ text: event.target.value, scope })}
@@ -169,8 +169,11 @@ export function CodingEditorPanel({
           className="min-h-11 rounded-full bg-[var(--cta-bg)] px-4 py-2 text-sm font-semibold text-[var(--cta-text)] hover:bg-[var(--cta-hover)] disabled:opacity-45">
           Discuss My Code
         </button>
+        <button type="button" aria-describedby="editor-share-help" className="editor-tool"
+          disabled={busy || previousScope || !source.trim()} onClick={() => void shareDraft(true)}>
+          Request Educational Dry Run
+        </button>
       </div>
     </form>
-    <ExecutionPanel key={scope} source={source} language={language} canDiscuss={!busy && !previousScope} onDiscuss={onDiscuss} />
   </section>;
 }

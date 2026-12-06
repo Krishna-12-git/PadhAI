@@ -11,7 +11,7 @@ import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
 const ExecutionLabStage = dynamic(
   () => import("./ExecutionLabStage").then((module) => module.ExecutionLabStage),
-  { loading: () => <p role="status" className="p-8 text-center">Loading Execution Lab…</p> }
+  { loading: () => <p role="status" className="p-8 text-center">Loading Binary Search Lab…</p> }
 );
 
 const CodingEditorPanel = dynamic(
@@ -172,7 +172,7 @@ export function CodingTutorWorkspace() {
             action, session_id, message,
             ...(submittedCode.trim() ? { code: submittedCode } : {}),
             ...(fromEditor ? { code_language: fromEditor.language } : {}),
-            ...(fromEditor?.executionContext ? { execution_context: fromEditor.executionContext } : {}),
+            ...(fromEditor?.walkthrough ? { walkthrough: true } : {}),
             ...(preset && !fromEditor ? { preset: "binary-search-31" } : {}),
             ...(context.active ? { expect_active: true } : {}),
           }
@@ -280,7 +280,7 @@ export function CodingTutorWorkspace() {
           <button type="button" className={SECONDARY_BUTTON} disabled={pending === "reset" || throttled}
             onClick={() => void run("reset")}>New Conversation</button>
           {context.preset && <button type="button" className={SECONDARY_BUTTON} disabled={busy}
-            onClick={() => { setShowLab(true); window.scrollTo({ top: 0 }); }}>Open Execution Lab</button>}
+            onClick={() => { setShowLab(true); window.scrollTo({ top: 0 }); }}>Open Binary Search Lab</button>}
         </div>
         {(context.topic || context.preset) && (
           <p dir="auto" className="break-words text-sm text-[var(--text-secondary)]">

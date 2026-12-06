@@ -169,16 +169,14 @@ export function ExecutionLabStage({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--accent-lavender-strong)]">
-            {onContinueToReflection ? "Stage 4 · Interactive Execution Lab" : "Interactive Execution Lab"}
+            {onContinueToReflection ? "Stage 4 · Scripted Binary Search Lab" : "Scripted Binary Search Lab"}
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
-            Watch Binary Search execute.
+            Explore Binary Search step by step.
           </h1>
-          {!onContinueToReflection && (
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
               Follow a scripted trace of the practice problem. The lab does not run submitted code.
-            </p>
-          )}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

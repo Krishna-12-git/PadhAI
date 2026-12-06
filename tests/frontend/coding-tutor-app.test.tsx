@@ -137,16 +137,16 @@ describe("Phase 1B Coding Tutor workspace", () => {
     await user.click(screen.getByRole("button", { name: "New Conversation" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Practice Binary Search" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Practice Binary Search" }));
-    expect(screen.queryByRole("button", { name: "Open Execution Lab" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Binary Search Lab" })).not.toBeInTheDocument();
     await user.click(send());
-    const lab = await screen.findByRole("button", { name: "Open Execution Lab" });
+    const lab = await screen.findByRole("button", { name: "Open Binary Search Lab" });
     expect(calls.at(-1)).toMatchObject({ action: "discuss", preset: "binary-search-31" });
     await discuss("Movie recommendations?");
     expect(screen.getByText("Let’s return to binary search.")).toBeInTheDocument();
     expect(lab).toBeEnabled();
     await user.click(getSolution());
     expect(await screen.findByRole("heading", { name: "Worked solution" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Watch Binary Search/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Explore Binary Search/ })).not.toBeInTheDocument();
     await user.click(lab);
     expect(await screen.findByText(/The lab does not run submitted code/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Back to Conversation/ })).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe("Phase 1B Coding Tutor workspace", () => {
     await user.click(screen.getByRole("button", { name: /Back to Conversation/ }));
     await discuss("Switch to Rust ownership.");
     expect(screen.getByText("Rust ownership")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open Execution Lab" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Binary Search Lab" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Worked solution" })).not.toBeInTheDocument();
   });
 

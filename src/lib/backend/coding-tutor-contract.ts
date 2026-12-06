@@ -1,6 +1,6 @@
 import type { Visualization } from "@/lib/visualizations/schema";
 import { z } from "zod";
-import { TutorExecutionContextSchema } from "@/lib/shared/execution-contract";
+import type { EducationalWalkthrough } from "@/lib/visualizations/walkthrough";
 import { CODE_LANGUAGE_IDS } from "@/lib/shared/code-languages";
 
 export const MAX_BODY_BYTES = 192 * 1024;
@@ -21,18 +21,11 @@ export const CodingTutorRequestSchema = z.union([
     preset: preset.optional(),
     code: nonBlank(MAX_CODE_CHARS).optional(),
     code_language: z.enum(CODE_LANGUAGE_IDS).optional(),
-    execution_context: TutorExecutionContextSchema.optional(),
+    walkthrough: z.literal(true).optional(),
     expect_active: z.literal(true).optional(),
   })
     .refine((request) => !(request.problem && request.preset), "Choose a problem or a preset.")
-    .refine((request) => !request.code_language || !!request.code, "A code language requires source code.")
-    .refine((request) => {
-      const context = request.execution_context;
-      if (!context) return true;
-      const total = request.message.length + (context.stdout?.length ?? 0)
-        + (context.stderr?.length ?? 0) + (context.diagnostics?.length ?? 0);
-      return !!request.code && !!request.code_language && total <= MAX_MESSAGE_CHARS;
-    }, "Execution diagnostics require source, language and a bounded discussion message."),
+    .refine((request) => !request.code_language || !!request.code, "A code language requires source code."),
   z.strictObject({ action: z.literal("get_solution"), session_id }),
   z.strictObject({ action: z.literal("reset"), session_id }),
 ]);
@@ -64,6 +57,6 @@ export type CodingTutorSolution = z.infer<typeof SolutionOutputSchema>;
 
 export type CodingTutorRequest = z.input<typeof CodingTutorRequestSchema>;
 export type CodingTutorResponse =
-  | ({ mode: "discussion"; visualization?: Visualization } & z.infer<typeof DiscussionOutputSchema>)
-  | ({ mode: "solution"; visualization?: Visualization } & CodingTutorSolution)
+  | ({ mode: "discussion"; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & z.infer<typeof DiscussionOutputSchema>)
+  | ({ mode: "solution"; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & CodingTutorSolution)
   | { ok: true; reset: true };

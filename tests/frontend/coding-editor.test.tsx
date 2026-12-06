@@ -97,6 +97,30 @@ describe("Phase 2 coding workspace", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("shares only a deliberately requested dry run and leaves an edited draft independent of its snapshot", async () => {
+    let complete!: (response: Response) => void;
+    const calls = mockTutor(() => new Promise<Response>((resolve) => { complete = resolve; }));
+    render(<CodingTutorWorkspace />);
+    await openEditor();
+    edit(sample);
+    expect(calls).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Run Code" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Custom input/)).not.toBeInTheDocument();
+    fireEvent.click(button("Request Educational Dry Run"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ action: "discuss", code: sample, walkthrough: true, code_language: "python" });
+    edit("print(42)");
+    complete(Response.json({
+      mode: "discussion", feedback: "Start with the parameter.", hint: null, snippet: null,
+      walkthrough: { version: 1, origin: "illustrative", playback: "guided", source: sample, language: "python",
+        steps: [{ line: 1, explanation: "Inspect the parameter." }] },
+    }, { headers: { "X-PadhAI-Active-Problem": "true" } }));
+    await screen.findByRole("region", { name: "Educational Dry Run" });
+    expect(screen.getByRole("list", { name: "Source snapshot" })).toHaveTextContent("def double(n):");
+    expect(editor().state.doc.toString()).toBe("print(42)");
+    expect(calls).toHaveLength(1);
+  });
+
   it("resizes by pointer delta, clamps the split, and releases capture on cancellation", async () => {
     mockTutor();
     render(<CodingTutorWorkspace />);
@@ -254,7 +278,7 @@ describe("Phase 2 coding workspace", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     await user.click(button("Practice Binary Search"));
     fireEvent.submit(button("Send message").closest("form")!);
-    await user.click(await screen.findByRole("button", { name: "Open Execution Lab" }));
+    await user.click(await screen.findByRole("button", { name: "Open Binary Search Lab" }));
     expect(await screen.findByText(/scripted trace/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Source editor" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /back to conversation/i }));

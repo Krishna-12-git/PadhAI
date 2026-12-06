@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { EducationalWalkthrough } from "@/lib/visualizations/walkthrough";
 import type { Visualization } from "@/lib/visualizations/schema";
 import { memo, useState } from "react";
 import type { TutorCodeInsertion } from "./editor/CodingEditorPanel";
@@ -8,10 +9,12 @@ import type { CodingTutorSolution } from "@/lib/backend/coding-tutor-contract";
 
 const VisualizationCard = dynamic(() => import("./visualizations/VisualizationCard").then((module) => module.VisualizationCard));
 
+const WalkthroughCard = dynamic(() => import("./visualizations/WalkthroughCard").then((module) => module.WalkthroughCard));
+
 export type ConversationEntry =
   | { id: number; mode: "learner"; message: string; code?: string }
-  | { id: number; mode: "discussion"; feedback: string; hint: string | null; snippet: string | null; visualization?: Visualization }
-  | ({ id: number; mode: "solution"; visualization?: Visualization } & CodingTutorSolution);
+  | { id: number; mode: "discussion"; feedback: string; hint: string | null; snippet: string | null; visualization?: Visualization; walkthrough?: EducationalWalkthrough }
+  | ({ id: number; mode: "solution"; visualization?: Visualization; walkthrough?: EducationalWalkthrough } & CodingTutorSolution);
 
 function Prose({ text }: { text: string }) {
   return <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed">
@@ -118,6 +121,7 @@ export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion
       {entry.snippet && <CodeBlock source={entry.snippet} label="Illustrative code"
         onInsert={onOfferInsertion ? () => onOfferInsertion({ source: entry.snippet!, kind: "snippet" }) : undefined} />}
     </>}
+    {entry.walkthrough && <WalkthroughCard walkthrough={entry.walkthrough} current={canPlayVisualization} />}
     {entry.visualization && <VisualizationCard visualization={entry.visualization} canPlay={canPlayVisualization} />}
   </article>;
 });

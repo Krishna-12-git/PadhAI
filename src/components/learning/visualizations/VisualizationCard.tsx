@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildFrames, frameCaption, layeredPositions, validateVisualization, type Edge, type Item } from "@/lib/visualizations/engine";
-import type { Visualization } from "@/lib/visualizations/schema";
+import type { Visualization, VisualizationPlan } from "@/lib/visualizations/schema";
 
 type Frame = NonNullable<ReturnType<typeof buildFrames>>[number];
 type Position = { x: number; y: number };
@@ -163,6 +163,14 @@ function Diagram({ frame, reference, title, kind }: { frame: Frame; reference: F
   </>;
 }
 
+export function VisualizationFrame({ plan, frame, reference = frame }: { plan: VisualizationPlan; frame: Frame; reference?: Frame }) {
+  if (plan.type === "dp") return <Table frame={frame} rows={plan.rows} cols={plan.cols} />;
+  if (["array", "algorithm", "linear"].includes(plan.type)) {
+    return <Sequence frame={frame} stack={plan.type === "linear" && plan.structure === "stack"} />;
+  }
+  return <Diagram frame={frame} reference={reference} title={plan.title} kind={plan.type} />;
+}
+
 export function VisualizationCard({ visualization, canPlay = true }: { visualization: Visualization; canPlay?: boolean }) {
   const frames = useMemo(() => {
     const checked = validateVisualization(visualization.plan, visualization.playback);
@@ -213,10 +221,7 @@ export function VisualizationCard({ visualization, canPlay = true }: { visualiza
     </div>
     {open && <div id={controlsId} className="mt-2 min-w-0 space-y-3">
       <p dir="auto" className="break-words text-sm text-[var(--text-secondary)]">{plan.description}</p>
-      {plan.type === "dp" ? <Table frame={frame} rows={plan.rows} cols={plan.cols} />
-        : ["array", "algorithm", "linear"].includes(plan.type)
-          ? <Sequence frame={frame} stack={plan.type === "linear" && plan.structure === "stack"} />
-          : <Diagram frame={frame} reference={frames[total - 1]} title={plan.title} kind={plan.type} />}
+      <VisualizationFrame plan={plan} frame={frame} reference={frames[total - 1]} />
       {total > 1 && <>
         <p aria-live={active ? "off" : "polite"} className="break-words text-sm">
           <strong>Step {step + 1} of {total}</strong> · {frameCaption(frame, plan.locale)}

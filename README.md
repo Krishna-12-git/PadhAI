@@ -12,7 +12,7 @@ PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, 
 - **Coding Tutor.** Ask a programming question, paste a complete problem, or share multiline code. PadhAI offers explanations, debugging guidance, and progressive hints in the learner’s language.
 - **Optional coding workspace.** Open a side-by-side editor when you want to work on code. The standalone tutor remains the default.
 - **Worked solutions.** Get Solution opens the approach, source, worked example, complexity, and edge cases inside the conversation. Continue asking questions in the same composer.
-- **Optional Binary Search practice.** Select the preset to work on the original target-31 exercise and open the deterministic Execution Lab. Its five language views (C, C++, Java, Python, and JavaScript) share the same scripted trace, controls, and animated pointers.
+- **Optional Binary Search practice.** Select the preset to work on the original target-31 exercise and open the scripted Binary Search Lab. Its five language views (C, C++, Java, Python, and JavaScript) share the same scripted trace, controls, and animated pointers.
 - **PadhAI design.** The landing page, cream and lavender palette, typography, logo, and light/dark theme are shared by the tutor and visualization.
 
 ## Tech Stack
@@ -143,8 +143,8 @@ PadhAI uses **Vitest** (`v5.1.2`), **`@vitest/coverage-v8`**, and **React Testin
 - **Legacy Understanding Assessment:** `"Demonstrated Understanding"` (0 hints, unaffected by neutral clarification), `"Developing"` (with hints), and `"Getting Started"` (solution revealed), each with one targeted recommendation.
 - **Security & Input Validation:** Empty submissions, off-topic/prompt-injection redirects, strict Zod schema rejection of manipulated client counters/oversized messages, API key scrubbing (`[REDACTED]`), and malformed Gemini JSON fallback responses.
 - **Provider Reliability:** Missing configuration (`503`), rate limits/quotas (`429`), network timeouts/invalid key/model errors (`502`), transient retry behavior, and zero learner turns consumed on upstream errors.
-- **Binary Search Execution Lab:** Initial bounds `(0, 8)`, midpoint sequence `[4, 6, 5]`, values `[23, 38, 31]`, eliminated index ranges, final index `5`, 3 inspections, consistent state and line mappings across C, C++, Java, Python, and JavaScript, and lossless syntax highlighting.
-- **Legacy Frontend UI & Accessibility:** Landing-to-Challenge transition, clickable array tile exploration, loading/error alerts, `Ctrl+Enter` keyboard submission, Execution Lab playback (`Play`/`Pause`, `First`, `Previous`, `Next`, `Restart`, speed selector, timeline slider, `Copy Code`, language persistence), theme toggle `aria-pressed`, and Reflection reset.
+- **Binary Search Lab:** Initial bounds `(0, 8)`, midpoint sequence `[4, 6, 5]`, values `[23, 38, 31]`, eliminated index ranges, final index `5`, 3 inspections, consistent state and line mappings across C, C++, Java, Python, and JavaScript, and lossless syntax highlighting.
+- **Legacy Frontend UI & Accessibility:** Landing-to-Challenge transition, clickable array tile exploration, loading/error alerts, `Ctrl+Enter` keyboard submission, scripted Lab playback (`Play`/`Pause`, `First`, `Previous`, `Next`, `Restart`, speed selector, timeline slider, `Copy Code`, language persistence), theme toggle `aria-pressed`, and Reflection reset.
 - **Multilingual Integration (Mocked):** Verifies multilingual adaptation rules in `BINARY_SEARCH_SYSTEM_INSTRUCTION` and identical policy/turn/hint enforcement across mocked English, Hindi, Hinglish, Tamil, and Bengali sessions.
 
 ### Test Commands
@@ -283,7 +283,7 @@ once the reset succeeds. Failed message and code drafts stay editable. The
 composer remains available after a correct answer or a worked solution.
 
 Get Solution is enabled only for a server-confirmed active problem. The
-Execution Lab is loaded on demand only for the active `binary-search-31`
+The scripted Binary Search Lab is loaded on demand only for the active `binary-search-31`
 preset, and opens through its own button. It uses the original scripted frames
 and language views. The legacy fixed-lesson frontend remains in the repository
 for compatibility tests and is no longer mounted by the home page.
@@ -332,135 +332,50 @@ requests. **Get Solution** remains the sole solution action.
 Use **Add to editor** on a tutor snippet or worked answer, choose the matching
 language, and confirm the append. Existing text stays intact. The editor
 provides editing and syntax display only. Source is treated as text and is
-never executed. The optional Binary Search Execution Lab continues to show
+never executed. The optional Binary Search Lab continues to show
 its independent scripted trace for that preset.
 
-For a future compiler phase, the editor already exposes a bounded source and
-language snapshot. A separate execution API can accept that snapshot and
-return structured execution results from an isolated worker without altering
-the tutor contract or the scripted Binary Search Lab.
+## Phase 7 educational dry runs
 
-## Phase 3 code execution
+Select **Request Educational Dry Run** in the editor to share the current code
+and optional question with PadhAI. A chat request can also ask for an educational
+dry run and include the source for that turn. A supported binary search question
+without attached code can show a deterministic Python reference using the existing
+visualization engine. The scripted Binary Search Lab still offers its original
+five language views.
 
-**Run Code** sends the current source, language, and optional multiline stdin
-to `POST /api/execute`. The editor retains only the most recent result. A
-changed source, input, or language marks that result as earlier and disables
-sharing. A topic switch or New Conversation discards the local result and
-ends local waiting. **Stop waiting** does the same for a pending request
-without claiming to cancel the remote job. Copy and Clear Output are local
-actions. **Discuss Execution Result** explicitly sends the matching source
-and up to 2,400 characters from each nonempty output field to the tutor
-in Discussion Mode. Diagnostics are structured, untrusted data for that turn and
-are excluded from retained conversation history. Stdin is excluded from the tutor request as a field,
-although program output can echo it. Get Solution remains a separate action.
+A dry run is either a deterministic reference example or an AI-generated
+illustration. The tutor can return steps alongside its existing response in one
+Gemini request. The server binds them to the source submitted on that turn, or
+to the exact code supplied by an explicit worked solution. The browser displays
+an immutable source snapshot while learners continue editing. The editor is a
+practice and discussion workspace. Neither the editor nor the dry run runs code.
 
-### Provider and setup
+The card can highlight source lines, show variable snapshots and changes,
+conditions, loop iterations, conceptual calls and returns, and optional static
+array, matrix, list, stack, queue, tree, graph, and dynamic programming snapshots.
+The conceptual call stack supports recursive calls. Manual playback, autoplay,
+speed, restart, and scrubbing are local to each card. Reduced-motion preferences
+disable autoplay. Discussion supplies a guided prefix of up to two steps and
+strips return steps and conceptual output. Explicit **Get Solution** can include
+a worked walkthrough. Textual guidance remains available when the plan fails validation.
 
-The adapter targets an operator-controlled **Judge0 CE** deployment. It uses
-the asynchronous submission API and checks that anonymous authentication
-is rejected, the configured credential is accepted, networking is disabled,
-and the runtime matches before sending source. Self-hosted Judge0 CE is GPLv3 and
-has no per-call API subscription fee; hosting and operating a separate Linux
-worker still cost money. The official hosted pricing page and RapidAPI
-listing describe separate paid or usage-billed plans. Public demos and
-marketplace origins are outside this adapter's setup. Piston is a credible
-MIT-licensed self-hosted option with Isolate and resource limits; its public
-service requires approval for qualifying non-commercial educational projects.
-Its synchronous execution interface would need a separate adapter.
-[Judge0 API and license](https://ce.judge0.com/) ·
-[Judge0 releases and security fixes](https://github.com/judge0/judge0/releases) ·
-[Judge0 hosted pricing](https://judge0.com/) ·
-[RapidAPI prices](https://rapidapi.com/judge0-official/api/judge0-ce/pricing) ·
-[Piston API and isolation](https://github.com/engineer-man/piston)
+Plans are bounded to 24 KiB serialized, 26 steps, 8,000 source code units,
+120 source lines, eight variables per step, and eight nested calls. The server
+and viewer validate the contract, line references, call stack shape, and diagram
+relationships. The checks cannot prove that model values follow the actual source
+or prevent every spoiler in explanation text, labels, or initial values.
 
-Execution starts disabled. To enable it, an operator needs a patched,
-authenticated, private Judge0 CE service on a dedicated worker host. Use a
-current patched release or compatible distribution, review its security
-advisories, keep worker and API configuration consistent, and confirm the
-runtime catalog below. The adapter requires the listed IDs and names.
-Stock installations may expose different versions and will fail closed for
-mismatched entries. The published catalog identifies the contract; this app
-does not submit programs there. [Official runtime catalog](https://ce.judge0.com/languages)
-
-| Language | Judge0 ID | Runtime |
-| --- | ---: | --- |
-| C | 103 | GCC 14.1.0 |
-| C++ | 105 | GCC 14.1.0 |
-| Java | 91 | JDK 17.0.6 (`Main` entry class) |
-| Python | 113 | Python 3.14.0 |
-| JavaScript | 102 | Node.js 22.08.0 |
-
-Set `JUDGE0_URL` to the trusted HTTPS origin and `JUDGE0_AUTH_TOKEN` to the
-provider's server-side credential. Local development alone allows HTTP on
-loopback. Keep the API behind authentication and network controls, require
-`allow_enable_network=false` and `enable_network=false`, keep the worker off
-sensitive networks and mounts, block worker egress with infrastructure
-controls, and restrict the service to the required catalog. Disable additional
-files, callbacks, compiler flags and command-line customization on the service
-where supported. Validate the sandbox and the five runtimes on the actual
-deployment before making execution public. Treat the worker as disposable
-and keep application secrets outside it. Judge0 uses Linux Isolate; the
-application's preflight checks the API configuration, not host isolation.
-[Judge0 worker implementation](https://github.com/judge0/judge0/blob/v1.13.1/app/jobs/isolate_job.rb)
-
-### Development infrastructure findings
-
-The official CE 1.13.1 deployment targets Linux and its published Compose
-stack uses privileged services. Docker Hub's CE 1.13.1 image metadata lists
-Linux amd64 only. Docker Desktop on Apple Silicon runs Linux
-containers in a VM, and x86 emulation does not establish that Isolate and
-its cgroups enforce limits. The stock release seeds older runtimes than
-this app's catalog, including Node.js 12 and Python 3.8. A stock install is
-therefore not a complete setup for PadhAI. Avoid hosting the worker beside
-personal files, credentials, or production applications.
-
-The lowest-cost path is to reuse an isolated x86-64 Linux host with a
-compatible authenticated Judge0 deployment and the required runtime catalog.
-A small disposable x86-64 VPS is an option when approved, but it still needs
-deployment and maintenance. Managed Judge0 removes part of that work but
-requires confirming price, runtime catalog, and authentication and network
-controls with the service. Piston needs a new adapter and also uses a
-privileged Linux sandbox in its documented container setup.
-[Official Compose requirements](https://github.com/judge0/judge0/blob/v1.13.1/docker-compose.yml) ·
-[Stock runtime seed](https://github.com/judge0/judge0/blob/v1.13.1/db/languages/active.rb) ·
-[Docker on Apple Silicon](https://docs.docker.com/desktop/features/vmm/)
-
-### Limits and deployment
-
-The JSON body must arrive within four seconds and is capped at 160 KiB, the source at 16,000 UTF-16 code units, and
-stdin at 8,000. Upstream bodies are capped at 1 MiB. Each returned text field
-is capped at 12,000 code units and carries a truncation indicator if shortened.
-Judge0 receives a single run with 3 CPU seconds, 6 wall seconds, 256,000 KB of
-aggregate runtime memory, 32 processes/threads and 128 KB per file. Compile
-limits are controlled separately by the Judge0 worker. The HTTP deadline is
-20 seconds with up to 15 status reads at one-second intervals. The adapter
-only submits once per request. Time, memory and exit code display only when
-reported. Judge0 CE does not provide a distinct memory-limit status in its
-standard status catalog, so memory errors with generic provider statuses stay
-classified as runtime errors.
-
-Limits apply per application process: at most three concurrent requests,
-20 starts per minute overall and five per client per minute. On Vercel the
-client scope uses its forwarding header; other environments share the
-five-start bucket. Completed request IDs are remembered for two minutes
-and identical in-flight snapshots are deduplicated per client scope. An ambiguous
-submission keeps its fingerprint blocked for two minutes to prevent an immediate
-retry with a different run ID. This
-is unauthenticated and does not enforce distributed limits; use authenticated
-traffic, a distributed quota and a provider-side queue/cost cap before public
-deployment. The Next.js route uses the Node.js runtime and a 25-second maximum
-duration; Vercel must be able to reach the separate provider. Queue latency
-and worker uptime depend on the actual deployment. Credentials stay on the
-server, provider failures are normalized, output is rendered as text, and
-the application never executes the program itself.
-[Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration)
+The compiler, native runtime tracing, execution-based tests, and worker deployment
+are outside the current release scope. The previous adapter remains in Git history
+and the [development roadmap](ROADMAP.md) records future reconsideration.
 
 ## Phase 4 educational visualizations
 
 A tutor reply can include a question-specific educational diagram. The existing
 v2 JSON response may add `visualization: { plan, playback }` to a discussion
 or worked solution. Existing replies need no new fields. This feature does not
-open the editor, depend on Judge0, or trace a running learner program.
+open the editor or run a learner program.
 
 | Family | Supported examples |
 | --- | --- |
@@ -517,8 +432,7 @@ Cards support manual stepping, restart, a keyboard-accessible timeline,
 optional autoplay, and speed controls. Reduced-motion users retain manual
 controls. Static cards omit playback. Long diagrams scroll within their card,
 and graph/tree/list diagrams provide readable text equivalents. The original
-Binary Search Execution Lab remains a scripted preset. Real arbitrary-program
-tracing and execution worker deployment remain outside this phase.
+Binary Search Lab remains a scripted preset. The Phase 7 dry run can reuse the same educational visualization operations.
 
 ## Voice input
 

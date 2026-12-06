@@ -14,7 +14,7 @@ implementation evidence. Functional acceptance requires the real integration.
 | `d986243` | Coding workspace | Completed and verified. Editor drafts, language loading and code-context isolation have regression coverage. |
 | `07b0d90` | Secure execution integration | Implemented but awaiting functional verification. Mocked execution and unconfigured-worker behavior were verified. No genuine execution acceptance. |
 | `50fbc89` | Educational visualization engine | Completed and verified for the checkpoint scope. 170 tests, 92.37% line coverage, desktop/tablet/mobile fixtures, and targeted live Gemini examples. Owner verified the default build. Model omissions, language drift, unsolicited code and semantic spoiler risks remain open. |
-| Uncommitted, based on `50fbc89` | Phase 6 voice input | Implemented but awaiting functional verification. 181 tests, 92.33% line coverage, and mocked speech verified in desktop, tablet and mobile browser viewports. |
+| `36f7bea` | Phase 6 voice input | Implemented but awaiting functional verification. 181 tests, 92.33% line coverage, and mocked speech verified in desktop, tablet and mobile browser viewports. |
 
 ## Voice input acceptance
 
@@ -33,23 +33,34 @@ not bind a worker port (`Operation not permitted (os error 1)`). Both dependency
 audits reported zero vulnerabilities. There are no new dependencies. Webpack
 workspace JavaScript grew by 2,070 gzipped bytes against the Phase 4 checkpoint.
 
-## Compiler infrastructure
+## Educational dry runs
 
-**Deferred with explicit blocker.** There is no approved, configured, authenticated
-private worker. Select a worker and review isolation, disabled networking, resource
-and output limits (CPU, memory, processes, timeouts), compatible C, C++, Java,
-Python, and JavaScript runtimes, costs, and production deployment requirements.
-Accept after genuine execution across all five languages, multiline custom stdin,
-compile and runtime errors, timeout and output limits, and verified result sharing
-with the tutor. Support manual and predefined test cases in the future workflow.
+**Completed and verified for the implementation checkpoint.** Phase 7 is
+uncommitted on `feature/padhai-v2-educational-tracing`, based on `36f7bea`.
+It replaces real execution and native debugging with bounded educational
+walkthroughs. The suite passed all 181 tests with 92.35% line coverage. Browser
+fixtures covered desktop, tablet, and mobile viewports, and two final Gemini
+smoke requests returned guided and worked walkthroughs tied to the correct
+source snapshots. The default build hit the sandbox port restriction and the
+one-off Webpack build passed. Provider omissions and model-authored semantics
+remain limits. Public hosting must add zero infrastructure cost. Genuine speech,
+physical device and screen-reader verification remain separate acceptance items.
 
-## Advanced execution tracing
+## Archived for future reconsideration
 
-**Planned.** Depends on a verified worker and a language-specific tracing and
-isolation design. Accept when genuine line observations, variables, call stacks,
-recursion, and supported data structures can be inspected with step controls and
-breakpoints where feasible. Label runtime observations separately from the scripted
-Binary Search Lab and educational simulations.
+The owner removed compiler execution, execution-based manual and predefined test
+cases, native tracing, live runtime breakpoints, and commercial or self-hosted
+worker infrastructure from the current release. These items are not completed.
+The private Judge0 implementation remains in Git history at `07b0d90` and in
+the approved baseline `36f7bea`. No worker passed genuine functional verification.
+
+If the owner reopens this scope, acceptance still requires authenticated isolated
+execution across C, C++, Java, Python, and JavaScript, blocked network access,
+CPU, memory, process, file, output, and timeout enforcement, real stdin and error
+coverage, and opt-in diagnostic sharing. Native tracing would also require
+language-specific line, variable, call-stack, data-structure and breakpoint
+support with clear provenance. Recheck zero-cost availability, deployment, and
+runtime restrictions before starting.
 
 ## Tutor and visualization quality
 
@@ -66,8 +77,10 @@ multi-instance consistency and concurrency, review security and privacy, measure
 bundle and runtime performance, and verify accessibility across browsers and on
 physical devices and screen readers where feasible. Accept following full
 integration and regression tests and documented operational readiness, deployment,
-monitoring and rollback procedures. Voice recognition availability and the
-private execution worker need separate functional acceptance.
+monitoring and rollback procedures. Verify voice fallback compatibility and genuine
+recognition. Confirm AI provider eligibility, public-access region and age
+restrictions, privacy terms, and free-tier quotas before public tutor launch.
+The project must add zero infrastructure expenditure.
 
 ## Product direction
 

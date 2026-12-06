@@ -3,6 +3,7 @@ import {
   SolutionOutputSchema,
   type CodingTutorRequest,
 } from "@/lib/backend/coding-tutor-contract";
+import type { EducationalWalkthrough } from "@/lib/visualizations/walkthrough";
 import type { Visualization } from "@/lib/visualizations/schema";
 import { API_ROUTES } from "@/lib/shared/constants";
 
@@ -46,14 +47,17 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
       return { mode: "reset" as const };
     }
     if ("mode" in data) {
-      const { mode, visualization: optional, ...content } = data as Record<string, unknown>;
+      const { mode, visualization: optional, walkthrough: optionalWalkthrough, ...content } = data as Record<string, unknown>;
       // The lazy visualization component validates again before any rendering.
       const visualization = optional && typeof optional === "object" && "plan" in optional &&
         "playback" in optional && optional.playback === (mode === "discussion" ? "guided" : "worked")
         ? optional as Visualization : undefined;
+      const walkthrough = optionalWalkthrough && typeof optionalWalkthrough === "object" && "playback" in optionalWalkthrough
+        && optionalWalkthrough.playback === (mode === "discussion" ? "guided" : "worked")
+        ? optionalWalkthrough as EducationalWalkthrough : undefined;
       if (payload.action === "get_solution" && mode === "solution") {
         const parsed = SolutionOutputSchema.safeParse(content);
-        if (parsed.success) return { mode: "solution" as const, ...parsed.data, ...(visualization ? { visualization } : {}) };
+        if (parsed.success) return { mode: "solution" as const, ...parsed.data, ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) };
       }
       if ((!payload.action || payload.action === "discuss") && mode === "discussion") {
         const parsed = DiscussionOutputSchema.safeParse(content);
@@ -67,7 +71,7 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
               switched: response.headers.get("X-PadhAI-Topic-Switched") === "true",
               topic: topic ? decodeURIComponent(topic) : undefined,
             };
-            return { mode: "discussion" as const, ...parsed.data, context, ...(visualization ? { visualization } : {}) };
+            return { mode: "discussion" as const, ...parsed.data, context, ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) };
           } catch {
             throw new CodingTutorError("The tutor returned invalid topic information. Please try again.");
           }
