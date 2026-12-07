@@ -47,7 +47,7 @@ export const assessmentViewSchema = z.strictObject({
 
 export const assessmentActionSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("assess_answer"), session_id: assessmentId, assessment_id: assessmentId,
-    question_index: z.number().int().min(0).max(MAX_QUESTIONS - 1), answer: answerSchema }),
+    question_index: z.number().int().min(0).max(MAX_QUESTIONS - 1), answer: answerSchema, remember: z.literal(true).optional() }),
   z.strictObject({ action: z.literal("assess_next"), session_id: assessmentId, assessment_id: assessmentId,
     question_index: z.number().int().min(0).max(MAX_QUESTIONS - 1) }),
   z.strictObject({ action: z.literal("assess_dismiss"), session_id: assessmentId, assessment_id: assessmentId }),

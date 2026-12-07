@@ -535,3 +535,59 @@ Practice is opt-in. It uses separate examples and leaves the usual **Get Solutio
 gate in place for the active exercise. The scripted Binary Search exercise
 keeps its existing guided workflow. Schema validation cannot guarantee semantic
 spoiler prevention or model accuracy.
+
+## Personalized learning memory and revision
+
+Open **Learning memory** from the Coding Tutor workspace. Memory starts off.
+Enabling it saves topic labels, short tutor observations, recent practice
+outcomes, revision dates and teaching preferences in this browser profile.
+Tutor observations are tentative. Objective results describe the outcome against
+a question's answer key. Open reasoning is AI-assisted feedback. A conversation
+or manual review does not establish understanding.
+
+- **Prepare resume message** starts a fresh conversation when needed and drafts
+  a message for you to send. Only sending the unchanged prepared message shares
+  selected saved context with Gemini. Normal discussion still works without
+  memory. New Conversation clears the live conversation and leaves saved memory
+  available. A resume does not restore a transcript, code, solutions or practice cards.
+- **Disable learning memory** pauses saving and context sharing while keeping
+  saved records. You can export JSON, remove tutor observations, confirm a topic
+  deletion, or clear all memory and turn it off. A fresh opt-in is needed after
+  clearing. Deletion applies to this browser's records. It cannot retract a
+  request already sent to the tutor or delete a downloaded copy.
+- Raw chat, source code, audio, credentials, live session IDs and answer keys
+  are outside the storage schema. Tutor summaries use restricted text. Common credential shapes, UUIDs, some
+  source-like text and copied learner phrases are filtered. Free-text summaries
+  can still include incorrect or identifying details. People using the same browser
+  profile or scripts running on the same site may be able to read local data.
+  Clearing site data, private browsing, storage errors and switching devices
+  can make records unavailable. There is no cloud synchronization.
+
+Storage uses one localStorage record (schema v2) with Web Locks for atomic
+read–update–write operations across same-origin tabs. Storage events refresh
+other open dashboards; consent generations invalidate old writes after disable,
+deletion or observation removal. IndexedDB provides transactions and asynchronous
+reads, but its database lifecycle and migrations are more involved for one small
+snapshot with no indexes. Secure-context Web Locks are required for memory.
+If storage is unavailable or blocked, ordinary tutoring continues. The
+decoder understands the v1 shape without preferences and upgrades it on the next
+write. Invalid or newer records require explicit clearing and are preserved until
+then. Memory-bearing requests also check consent under the same lock immediately
+before dispatch. Missing or rejected locks fall back to ordinary discussion or
+grading without optional memory. A storage error can prevent a requested
+settings change from saving, and the dashboard reports the failure. Retention is capped at 24 topics, 3 misconception observations and 4 results
+per topic, 96 recent deduplication keys and 64 KiB total. Topic keys use exact
+normalized labels within the coding domain, preserving punctuation. Labels may
+remain separate when the tutor chooses different names for the same concept.
+Only a 1 KiB structured slice for one topic can be sent on resume, with no
+additional Gemini generation for saving, scheduling or opening the dashboard.
+
+Revisions use elapsed 24-hour days on UTC timestamps and display dates in local
+time. Open misconceptions and revision recommendations enter the due queue.
+Difficulty schedules a review in one day. Objective success without unresolved
+misconceptions starts at three days, then doubles the current interval up to 14
+days. Other reviewed items keep their current interval with a one-day minimum.
+Marking a review complete changes the schedule without creating assessment
+evidence. Opening a card leaves the schedule alone. Very far-future due dates
+are treated as due after a substantial backwards clock change. This is a
+product heuristic whose long-term learning effectiveness has yet to be validated.

@@ -6,10 +6,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { MAX_CODE_CHARS, MAX_MESSAGE_CHARS } from "@/lib/backend/coding-tutor-contract";
 import { CodingTutorError, requestCodingTutor, type TutorContextMetadata } from "@/lib/frontend/coding-tutor-client";
 import type { EditorDiscussion, TutorCodeInsertion } from "./editor/CodingEditorPanel";
+import { dispatchWithMemory, rememberInBrowser } from "@/lib/learning-memory/storage";
+import type { Memory } from "@/lib/learning-memory/model";
+import { resumeMessage, selectContext, topicKey } from "@/lib/learning-memory/contract";
 import { appendDictation } from "@/lib/frontend/speech-recognition";
 import { VoiceInput } from "./voice/VoiceInput";
 import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
+const LearningDashboard = dynamic(() => import("./LearningDashboard").then((module) => module.LearningDashboard), {
+  ssr: false, loading: () => <p role="status">Opening learning memory…</p>,
+});
 const AssessmentCard = dynamic(() => import("./assessment/AssessmentCard").then((module) => module.AssessmentCard));
 const ExecutionLabStage = dynamic(
   () => import("./ExecutionLabStage").then((module) => module.ExecutionLabStage),
@@ -44,6 +50,10 @@ const SECONDARY_BUTTON = "min-h-10 rounded-full border border-[var(--border-stro
 const TEXTAREA = "block w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)]";
 
 export function CodingTutorWorkspace() {
+  const [dashboard, setDashboard] = useState(false);
+  const [memoryWarning, setMemoryWarning] = useState(false);
+  const [resume, setResume] = useState<{ key: string; generation: string; message: string }>();
+  const memoryTrigger = useRef<HTMLButtonElement>(null);
   const [practice, setPractice] = useState<{ assessment: AssessmentView; sessionId: string } | null>(null);
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [draft, setDraft] = useState("");
@@ -72,6 +82,7 @@ export function CodingTutorWorkspace() {
   const composer = useRef<HTMLTextAreaElement>(null);
   const cancelVoice = useRef<(() => void) | null>(null);
   const insertDictation = useCallback((text: string) => {
+    setResume(undefined);
     setDraft((current) => appendDictation(current, text, MAX_MESSAGE_CHARS));
   }, []);
   const editorTrigger = useRef<HTMLButtonElement>(null);
@@ -177,21 +188,33 @@ export function CodingTutorWorkspace() {
     }
 
     try {
-      const session_id = session.current ??= crypto.randomUUID();
-      const result = await requestCodingTutor(action === "discuss"
-        ? {
-            action, session_id, message,
-            ...(submittedCode.trim() ? { code: submittedCode } : {}),
-            ...(fromEditor ? { code_language: fromEditor.language } : {}),
-            ...(fromEditor?.walkthrough ? { walkthrough: true } : {}),
-            ...(preset && !fromEditor ? { preset: "binary-search-31" } : {}),
-            ...(context.active ? { expect_active: true } : {}),
-          }
-        : { action, session_id }, controller.signal);
+      let ticket: string | undefined;
+      let session_id: string;
+      const requestTutor = (saved?: Memory) => {
+        ticket = saved?.generation;
+        const resumeMatches = !fromEditor && !submittedCode.trim() && !preset && !context.active &&
+          resume?.message === message && ticket && resume.generation === ticket;
+        const topic = resumeMatches ? saved?.topics.find((item) => topicKey(item.label) === resume.key) : undefined;
+        session_id = topic ? (session.current = crypto.randomUUID()) : session.current ??= crypto.randomUUID();
+        return requestCodingTutor(action === "discuss"
+          ? {
+              action, session_id, message,
+              ...(ticket ? { remember: true as const } : {}),
+              ...(topic && saved ? { resume_memory: selectContext(topic, saved.preferences) } : {}),
+              ...(submittedCode.trim() ? { code: submittedCode } : {}),
+              ...(fromEditor ? { code_language: fromEditor.language } : {}),
+              ...(fromEditor?.walkthrough ? { walkthrough: true } : {}),
+              ...(preset && !fromEditor ? { preset: "binary-search-31" } : {}),
+              ...(context.active ? { expect_active: true } : {}),
+            }
+          : { action, session_id }, controller.signal);
+      };
+      const result = await (action === "discuss" ? dispatchWithMemory(controller.signal, requestTutor) : requestTutor());
       if (request.current !== controller) return false;
 
       if (result.mode === "reset") {
         session.current = null;
+        setResume(undefined);
         setEntries([]);
         setPractice(null);
         setContext(EMPTY_CONTEXT);
@@ -212,8 +235,10 @@ export function CodingTutorWorkspace() {
         const learner: ConversationEntry = {
           id: ++sequence.current, mode: "learner", message, code: submittedCode.trim() ? submittedCode : undefined,
         };
-        const { context: nextContext, assessment: practice, ...reply } = result;
-        if (practice || nextContext.switched) setPractice(practice ? { assessment: practice, sessionId: session_id } : null);
+        const { context: nextContext, assessment: practice, memoryEvent, ...reply } = result;
+        if (ticket) rememberInBrowser(ticket, memoryEvent, () => setMemoryWarning(true));
+        setResume(undefined);
+        if (practice || nextContext.switched) setPractice(practice ? { assessment: practice, sessionId: session_id! } : null);
         const mentor = { ...reply, id: ++sequence.current };
         setEntries((current) => [
           ...(nextContext.switched ? current.filter((entry) => entry.mode !== "solution") : current),
@@ -273,6 +298,25 @@ export function CodingTutorWorkspace() {
     composer.current?.focus();
   }
 
+  function closeDashboard() {
+    setDashboard(false);
+    window.requestAnimationFrame(() => memoryTrigger.current?.focus());
+  }
+
+  async function prepareResume(key: string, generation: string, label: string) {
+    if (request.current || draft.trim() || code.trim()) return;
+    closeDashboard();
+    if ((session.current || needsReset) && !await run("reset")) return;
+    cancelVoice.current?.();
+    const message = resumeMessage(label);
+    setResume({ key, generation, message });
+    setPreset(false);
+    setExpanded(false);
+    setMobilePane("discussion");
+    setDraft(message);
+    window.requestAnimationFrame(() => composer.current?.focus());
+  }
+
   const labVisible = showLab && context.preset;
 
   const busy = pending !== null;
@@ -293,6 +337,8 @@ export function CodingTutorWorkspace() {
           {!editorOpen && <button ref={editorTrigger} type="button" className={SECONDARY_BUTTON} onClick={openEditor}>Open code editor</button>}
           <button type="button" className={SECONDARY_BUTTON} disabled={pending === "reset" || throttled}
             onClick={() => void run("reset")}>New Conversation</button>
+          <button ref={memoryTrigger} type="button" className={SECONDARY_BUTTON} aria-haspopup="dialog"
+            onClick={() => setDashboard(true)}>Learning memory</button>
           {context.preset && <button type="button" className={SECONDARY_BUTTON} disabled={busy}
             onClick={() => { setShowLab(true); window.scrollTo({ top: 0 }); }}>Open Binary Search Lab</button>}
         </div>
@@ -301,6 +347,9 @@ export function CodingTutorWorkspace() {
             <span className="font-semibold">Current topic</span><br />{context.topic ?? "Binary Search practice"}
           </p>
         )}
+        {memoryWarning && <p role="status" className="text-sm">Learning progress could not be saved. Tutoring is still available.</p>}
+        {dashboard && <LearningDashboard onClose={closeDashboard} onResume={(key, generation, label) => void prepareResume(key, generation, label)}
+          resumeBlocked={busy || throttled || Boolean(draft.trim() || code.trim())} />}
       </aside>
 
       {editorOpen && !expanded && <div role="group" aria-label="Workspace view" className="flex gap-2 lg:hidden">
@@ -377,7 +426,10 @@ export function CodingTutorWorkspace() {
           <label htmlFor="tutor-question" className="block text-sm font-semibold">Your message</label>
           <textarea ref={composer} id="tutor-question" rows={3} maxLength={MAX_MESSAGE_CHARS} readOnly={pending === "reset"}
             className={TEXTAREA} placeholder="What would you like to learn or solve today?"
-            value={draft} onChange={(event) => setDraft(event.target.value)} />
+            value={draft} onChange={(event) => { setResume(undefined); setDraft(event.target.value); }} />
+          {resume && resume.message === draft && !code.trim() && !preset && <p role="status" className="text-sm text-[var(--text-secondary)]">
+            Send this prepared message to resume using your saved objective and preferences if memory is still enabled. Editing the message sends an ordinary discussion instead.
+          </p>}
           {context.active && <details className="space-y-2">
             <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Ways to follow up</summary>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Teaching follow-ups">

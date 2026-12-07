@@ -1,3 +1,4 @@
+import { discussionMemoryEvent, practiceMemoryEvent } from "@/lib/backend/learning/memory-event";
 import type { AssessmentAction } from "@/lib/assessment/contract";
 import { answerDigest, assessmentPromptEvidence, createAssessment, evaluateReasoning, gradeObjective, presentAssessment, type AssessmentSession, type AssessmentEvidence } from "@/lib/backend/assessment";
 import { appendDiscussion, BINARY_SEARCH_PRESET, extractFencedCode, type CodingTutorContext } from "@/lib/backend/coding-tutor-context";
@@ -71,6 +72,12 @@ async function handleAssessment(input: AssessmentAction, session: ServerSessionS
     return jsonError("This practice card has expired or belongs to an earlier topic. You can request another.", 409);
   }
 
+  function assessmentReply(next: AssessmentSession | undefined, evidence?: Omit<AssessmentEvidence, "question">) {
+    const memoryEvent = input.action === "assess_answer" && input.remember && evidence
+      ? practiceMemoryEvent(context.activeTopic, input.assessment_id, input.question_index, evidence) : undefined;
+    return jsonOk({ mode: "assessment", assessment: next ? presentAssessment(next) : null, ...(memoryEvent ? { memoryEvent } : {}) });
+  }
+
   function commit(next: AssessmentSession | undefined, evidence?: AssessmentEvidence) {
     if (signal.aborted) return jsonError("Tutor request was cancelled.", 408);
     const latest = session.codingTutor;
@@ -80,7 +87,7 @@ async function handleAssessment(input: AssessmentAction, session: ServerSessionS
     })) {
       return jsonError("The session changed while practice was in progress.", 409);
     }
-    return jsonOk({ mode: "assessment", assessment: next ? presentAssessment(next) : null });
+    return assessmentReply(next, evidence ? { concept: evidence.concept, difficulty: evidence.difficulty, outcome: evidence.outcome, method: evidence.method } : undefined);
   }
 
   if (input.action === "assess_dismiss") return commit(undefined);
@@ -99,7 +106,7 @@ async function handleAssessment(input: AssessmentAction, session: ServerSessionS
   if (!digest) return jsonError("Choose or enter an answer for this question.", 400);
   const previous = results[index];
   if (previous) {
-    return previous.answerDigest === digest ? jsonOk({ mode: "assessment", assessment: presentAssessment(assessment) })
+    return previous.answerDigest === digest ? assessmentReply(assessment, { concept: question.concept, difficulty: question.difficulty, outcome: previous.result.outcome, method: previous.result.method })
       : jsonError("This answer was already evaluated. Request a new question to retry.", 409);
   }
 
@@ -171,7 +178,7 @@ export async function POST(request: Request) {
       ? "No active problem is available. Discuss a problem before requesting its solution."
       : "The previous conversation is no longer available. Start a new conversation to continue.");
   }
-  if (input.action === "discuss" && previous && (input.problem || input.preset)) {
+  if (input.action === "discuss" && previous && (input.problem || input.preset || input.resume_memory)) {
     return jsonError("Reset the session before setting a new active problem.", 409);
   }
   if (concurrentGenerations >= MAX_CONCURRENT_GENERATIONS) {
@@ -187,6 +194,7 @@ export async function POST(request: Request) {
         ...previous,
         activeProblem: previous?.activeProblem
           ?? (input.preset ? BINARY_SEARCH_PRESET : input.problem ?? input.message),
+        activeTopic: previous?.activeTopic ?? input.resume_memory?.topic,
         preset: previous?.preset ?? input.preset,
         learnerCode: updatedCode ?? previous?.learnerCode,
         learnerCodeLanguage: updatedCode === undefined ? previous?.learnerCodeLanguage : codeLanguage,
@@ -202,6 +210,7 @@ export async function POST(request: Request) {
       initialMessageIsCandidate: !previous && !input.problem && !input.preset,
       learnerCodeUpdated: updatedCode !== undefined,
       walkthroughRequested: input.walkthrough === true,
+      resumeMemory: input.resume_memory,
     } : undefined;
     const output = await runCodingTutor(input.action, context, turn, request.signal);
     if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
@@ -244,7 +253,16 @@ export async function POST(request: Request) {
       if (!commitCodingTutorContext(session, appendDiscussion({ ...learningContext, learning, assessment, assessmentEvidence: latestPractice?.assessmentEvidence }, input.message, tutorText))) {
         return jsonError("The session changed while the tutor was responding. Please retry.", 409);
       }
-      return discussionResponse({ ...reply, ...(assessmentQuestions && assessment ? { assessment: presentAssessment(assessment) } : {}) }, learningContext, switched);
+      const priorMistakes = switched ? [] : previous?.learning?.misconceptions ?? [];
+      const proposedMistake = learningUpdate?.misconception;
+      const misconception = proposedMistake && (learning.misconceptions.includes(proposedMistake) ||
+        (proposedMistake.status === "withdrawn" && priorMistakes.some((item) =>
+          item.status === "open" && item.concept.toLowerCase() === proposedMistake.concept.toLowerCase() &&
+          item.evidence.quote !== proposedMistake.evidence.quote) && !learning.misconceptions.some((item) =>
+          item.concept.toLowerCase() === proposedMistake.concept.toLowerCase()))) ? proposedMistake : undefined;
+      const memoryEvent = input.remember && !updatedCode
+        ? discussionMemoryEvent(learningContext.activeTopic, { ...learningUpdate, misconception }, input.message) : undefined;
+      return discussionResponse({ ...reply, ...(memoryEvent ? { memoryEvent } : {}), ...(assessmentQuestions && assessment ? { assessment: presentAssessment(assessment) } : {}) }, learningContext, switched);
     }
 
     if (output.mode !== "solution") return jsonError("Unexpected tutor mode.", 500);

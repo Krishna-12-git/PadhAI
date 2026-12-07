@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
+import { resumeMessage } from "@/lib/learning-memory/contract";
+import { STORAGE_KEY } from "@/lib/learning-memory/storage";
 import type { CodingTutorRequest } from "@/lib/backend/coding-tutor-contract";
 
 const solution = {
@@ -65,6 +67,59 @@ describe("Phase 1B Coding Tutor workspace", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute("data-theme");
+  });
+
+  it("opts into local memory, preserves it across a fresh conversation, and resumes only on Send", async () => {
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+    const modal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value(this: HTMLDialogElement) { this.open = false; } });
+    Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async (_name: string, options: unknown, operation?: () => unknown) => (operation ?? options as () => unknown)() } });
+    try {
+      const calls = mockTutor((input) => input.action === "reset" ? Response.json({ ok: true, reset: true })
+        : Response.json({ mode: "discussion", feedback: "Start with two queue entries.", hint: null, snippet: null,
+          memoryEvent: { id: crypto.randomUUID(), topic: "Queues", objective: "Understand removal order" },
+        }, { headers: { "X-PadhAI-Active-Problem": "true" } }));
+      const user = await start();
+      const trigger = screen.getByRole("button", { name: "Learning memory" });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      const dashboard = within(await screen.findByRole("dialog", { name: "Learning memory" }));
+      expect(dashboard.getByText(/No saved topics yet/)).toBeVisible();
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(calls).toHaveLength(0);
+      await user.click(dashboard.getByRole("button", { name: "Enable learning memory" }));
+      await dashboard.findByText("Learning memory enabled.");
+      await user.click(dashboard.getByRole("button", { name: "Close learning memory" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      await discuss("How do queues work?");
+      await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toContain("Understand removal order"));
+      expect(calls[0]).toMatchObject({ action: "discuss", remember: true });
+      await user.click(screen.getByRole("button", { name: "New Conversation" }));
+      await waitFor(() => expect(getSolution()).toBeDisabled());
+      expect(localStorage.getItem(STORAGE_KEY)).toContain("Queues");
+      await user.click(trigger);
+      await user.click(await screen.findByText("Queues", { selector: "summary" }));
+      await user.click(screen.getByRole("button", { name: "Prepare resume message" }));
+      expect(message()).toHaveValue(resumeMessage("Queues"));
+      expect(calls).toHaveLength(2);
+      expect(getSolution()).toBeDisabled();
+      await user.click(send());
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(calls[2]).toMatchObject({ action: "discuss", resume_memory: {
+        topic: "Queues", objective: "Understand removal order", preferences: {},
+      } });
+      expect(calls[2]).not.toHaveProperty("code");
+      expect(calls[2]).not.toHaveProperty("assessment_id");
+    } finally {
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+      else Reflect.deleteProperty(navigator, "locks");
+      if (modal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", modal);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+      if (close) Object.defineProperty(HTMLDialogElement.prototype, "close", close);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    }
   });
 
   it("offers optional follow-ups that preserve drafts and wait for explicit submission", async () => {

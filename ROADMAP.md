@@ -14,6 +14,7 @@ implementation evidence. Functional acceptance requires the real integration.
 | `d986243` | Coding workspace | Completed and verified. Editor drafts, language loading and code-context isolation have regression coverage. |
 | `07b0d90` | Secure execution integration | Implemented but awaiting functional verification. Mocked execution and unconfigured-worker behavior were verified. No genuine execution acceptance. |
 | `50fbc89` | Educational visualization engine | Completed and verified for the checkpoint scope. 170 tests, 92.37% line coverage, desktop/tablet/mobile fixtures, and targeted live Gemini examples. Owner verified the default build. Model omissions, language drift, unsolicited code and semantic spoiler risks remain open. |
+| `cfa09ef` | Phase 9 active learning | Completed and verified for the checkpoint scope. 210 tests, 92.63% line coverage and owner-verified Turbopack build. |
 | `36f7bea` | Phase 6 voice input | Implemented but awaiting functional verification. 181 tests, 92.33% line coverage, and mocked speech verified in desktop, tablet and mobile browser viewports. |
 
 ## Voice input acceptance
@@ -80,7 +81,7 @@ and teaching quality remain production acceptance items.
 ## Active learning and assessments
 
 **Completed and verified for the implementation checkpoint.** Phase 9 is
-uncommitted on `feature/padhai-v2-active-learning`, based on `2418b44`.
+recorded at `cfa09ef` on `feature/padhai-v2-active-learning`.
 Optional practice includes single choice, multiple selection, true/false,
 short reasoning, code reading, output prediction and eligible static diagrams.
 One server-owned assessment is active per session. Objective answers are graded
@@ -95,10 +96,56 @@ spoilers, language consistency and broader assessment sampling remain acceptance
 items. Default Turbopack hit the sandbox port-binding restriction and the
 one-off Webpack build passed. No paid services or dependencies were added.
 
-**Planned.** Design persistent progress, personalized revision and spaced
-repetition, learning history, and privacy controls before adding profiles or
-storage. Continue evaluating question diversity, format coverage, difficulty
-adaptation, and open-ended feedback across future subject areas.
+Continue evaluating question diversity, format coverage, difficulty adaptation,
+answer-key semantic validation and open-ended feedback across future subjects.
+
+## Personalized learning memory and revision
+
+**Completed and verified for the implementation checkpoint.** Phase 10 is uncommitted on
+`feature/padhai-v2-learning-memory` from `cfa09ef`. Browser-local opt-in,
+bounded v2 records, local revision dates, explicit resume, topic deletion,
+observation removal, export and an independent reset are implemented. A bounded
+single-topic context goes to Gemini only on explicit resume submission. Web
+Locks serialize localStorage writes across tabs; browsers without secure-context
+Web Locks continue with session-only tutoring. Deterministic tests exercise
+migration, corruption, quota failure, concurrent updates, deduplication,
+late writes and revision date boundaries.
+
+Verification recorded 220 passing tests and coverage of 91.63% lines, 88.22%
+statements, 82.25% branches and 83.83% functions. Lint, typecheck, diff checks,
+both dependency audits and the one-off Webpack production build passed. Default
+Turbopack failed in the sandbox while binding its PostCSS worker port with
+`Operation not permitted (os error 1)`. Browser fixtures passed at 1440, 820
+and 390 pixels in both themes, including reload/resume, cross-tab pause,
+export, explicit review and deletion. A live Gemini FIFO exercise was graded
+locally, remained in memory after reload, and informed a Hindi follow-up that
+targeted the saved misconception. An earlier live output used underscored
+labels, which now have regression coverage. A prose-only practice response
+also occurred before a structured retry. Neither example establishes general
+teaching or answer-key quality.
+
+**Completed and verified for the Phase 10A hardening checkpoint.** The same
+branch remains based on `cfa09ef` with uncommitted changes. The final suite
+passed 243 tests with 93.23% line, 90.14% statement, 83.96% branch and 89.33%
+function coverage. The new tests cover consent changes during requests,
+deleted records, failed locks and writes, corrupted records, storage and
+context bounds, revision edges, export, and malformed or injected memory at
+the API boundary. Consent is checked under Web Locks before dispatch. Missing
+or rejected locks fall back to ordinary tutoring, and old responses cannot
+recreate deleted records. Restricting future sharing cannot retract provider
+requests already transmitted. Targeted Chromium browser fixtures verified
+native-lock resume, edited drafts, unavailable locks, and rejected locks.
+Lint, typecheck, diff checks, both audits, and the Webpack production build
+passed. Default Turbopack again hit the sandbox port restriction. Phase 10A
+used the synthetic provider fixture. The prior live Gemini result stands as
+Phase 10 evidence.
+
+**Production acceptance pending.** Review memory privacy and security, shared
+browser profiles, storage durability and behavior across browser engines and
+physical devices. Validate revision effectiveness over time and sample
+personalized teaching quality and answer-key accuracy. Continue reviewing
+cross-device synchronization feasibility, only with explicit consent and a
+viable zero-additional-cost architecture.
 
 ## Tutor and visualization quality
 

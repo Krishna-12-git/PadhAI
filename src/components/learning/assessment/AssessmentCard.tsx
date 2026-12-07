@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AssessmentAction, AssessmentAnswer, AssessmentView } from "@/lib/assessment/contract";
+import { dispatchWithMemory, rememberInBrowser } from "@/lib/learning-memory/storage";
 import { requestCodingTutor } from "@/lib/frontend/coding-tutor-client";
 import { validateVisualization } from "@/lib/visualizations/engine";
 import { VisualizationCard } from "../visualizations/VisualizationCard";
@@ -58,6 +59,7 @@ function CurrentQuestion({ assessment, sessionId, busy, onChange, onRetry }: Pro
     if (action === "assess_answer" && (answer === undefined || (Array.isArray(answer) && !answer.length)
       || (typeof answer === "string" && !answer.trim()))) return;
     const shared = { session_id: sessionId, assessment_id: assessment.id };
+    let ticket: string | undefined;
     const payload: AssessmentAction = action === "assess_answer" ? {
       ...shared, action, question_index: assessment.questionIndex, answer: answer!,
     } : action === "assess_next" ? { ...shared, action, question_index: assessment.questionIndex } : { ...shared, action };
@@ -66,9 +68,17 @@ function CurrentQuestion({ assessment, sessionId, busy, onChange, onRetry }: Pro
     setPending(true);
     setMessage("");
     try {
-      const reply = await requestCodingTutor(payload, controller.signal);
+      const reply = await (payload.action === "assess_answer"
+        ? dispatchWithMemory(controller.signal, (saved) => {
+          ticket = saved?.generation;
+          return requestCodingTutor(ticket ? { ...payload, remember: true } : payload, controller.signal);
+        })
+        : requestCodingTutor(payload, controller.signal));
       if (request.current !== controller) return;
-      if (reply.mode === "assessment") onChange(reply.assessment);
+      if (reply.mode === "assessment") {
+        if (ticket) rememberInBrowser(ticket, reply.memoryEvent, () => setMessage("This result could not be saved to learning memory."));
+        onChange(reply.assessment);
+      }
       else setMessage("Practice is temporarily unavailable. Please try again.");
     } catch (error) {
       if (request.current === controller) setMessage(error instanceof Error ? error.message : "Practice is temporarily unavailable.");

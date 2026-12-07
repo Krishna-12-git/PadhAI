@@ -1,3 +1,4 @@
+import { memoryEvent as memoryEventSchema } from "@/lib/learning-memory/contract";
 import {
   DiscussionOutputSchema,
   SolutionOutputSchema,
@@ -48,7 +49,7 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
       return { mode: "reset" as const };
     }
     if ("mode" in data) {
-      const { mode, visualization: optional, walkthrough: optionalWalkthrough, assessment: optionalAssessment, ...content } = data as Record<string, unknown>;
+      const { mode, visualization: optional, walkthrough: optionalWalkthrough, assessment: optionalAssessment, memoryEvent: optionalMemory, ...content } = data as Record<string, unknown>;
       // The lazy visualization component validates again before any rendering.
       const visualization = optional && typeof optional === "object" && "plan" in optional &&
         "playback" in optional && optional.playback === (mode === "discussion" ? "guided" : "worked")
@@ -56,10 +57,11 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
       const walkthrough = optionalWalkthrough && typeof optionalWalkthrough === "object" && "playback" in optionalWalkthrough
         && optionalWalkthrough.playback === (mode === "discussion" ? "guided" : "worked")
         ? optionalWalkthrough as EducationalWalkthrough : undefined;
+      const memoryEvent = "remember" in payload && payload.remember ? memoryEventSchema.safeParse(optionalMemory).data : undefined;
       const assessment = assessmentViewSchema.safeParse(optionalAssessment);
       if (mode === "assessment" && payload.action?.startsWith("assess_") &&
         (optionalAssessment === null || assessment.success)) {
-        return { mode: "assessment" as const, assessment: assessment.data ?? null };
+        return { mode: "assessment" as const, assessment: assessment.data ?? null, ...(memoryEvent ? { memoryEvent } : {}) };
       }
       if (payload.action === "get_solution" && mode === "solution") {
         const parsed = SolutionOutputSchema.safeParse(content);
@@ -77,7 +79,7 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
               switched: response.headers.get("X-PadhAI-Topic-Switched") === "true",
               topic: topic ? decodeURIComponent(topic) : undefined,
             };
-            return { mode: "discussion" as const, ...parsed.data, context, ...(assessment.success ? { assessment: assessment.data } : {}), ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) };
+            return { mode: "discussion" as const, ...parsed.data, context, ...(memoryEvent ? { memoryEvent } : {}), ...(assessment.success ? { assessment: assessment.data } : {}), ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) };
           } catch {
             throw new CodingTutorError("The tutor returned invalid topic information. Please try again.");
           }

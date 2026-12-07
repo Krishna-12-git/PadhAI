@@ -1,5 +1,6 @@
 import type { Visualization } from "@/lib/visualizations/schema";
 import { z } from "zod";
+import { memoryContext, resumeMessage } from "@/lib/learning-memory/contract";
 import { assessmentActionSchema, type AssessmentView } from "@/lib/assessment/contract";
 import type { EducationalWalkthrough } from "@/lib/visualizations/walkthrough";
 import { CODE_LANGUAGE_IDS } from "@/lib/shared/code-languages";
@@ -24,8 +25,13 @@ export const CodingTutorRequestSchema = z.union([
     code_language: z.enum(CODE_LANGUAGE_IDS).optional(),
     walkthrough: z.literal(true).optional(),
     expect_active: z.literal(true).optional(),
+    remember: z.literal(true).optional(),
+    resume_memory: memoryContext.optional(),
   })
     .refine((request) => !(request.problem && request.preset), "Choose a problem or a preset.")
+    .refine((request) => !request.resume_memory || (request.remember && !request.code && !request.problem &&
+      !request.preset && !request.expect_active && request.message === resumeMessage(request.resume_memory.topic)),
+    "Saved context requires an explicit fresh-topic resume.")
     .refine((request) => !request.code_language || !!request.code, "A code language requires source code."),
   z.strictObject({ action: z.literal("get_solution"), session_id }),
   z.strictObject({ action: z.literal("reset"), session_id }),
