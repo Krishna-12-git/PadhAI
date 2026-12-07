@@ -13,13 +13,14 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 interface Props {
   publicMode?: boolean;
+  localTutor?: boolean;
   canResume?: (key: string) => boolean;
   onClose: () => void;
   onResume: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
   resumeBlocked: boolean;
 }
 
-export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode = false, canResume }: Props) {
+export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode = false, canResume, localTutor = false }: Props) {
   const [snapshot, setSnapshot] = useState(() => browserMemory.read());
   const [status, setStatus] = useState("");
   const [confirm, setConfirm] = useState<string>();
@@ -94,7 +95,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
         <h2 id="memory-heading" className="text-2xl font-extrabold">Learning memory</h2>
         <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">learning memory</span></button>
       </header>
-      <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
+      <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {localTutor ? "The on-device tutor can use this information on this device." : publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
           () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
@@ -110,7 +111,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
       </p>
       {confirm === "clear" && <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm">Permanently delete saved topics, outcomes and preferences from this browser?</p>
-        <button type="button" className={button} onClick={() => void change(browserMemory.clear, "Learning memory cleared and turned off.")}>Delete all saved data</button>
+        <button type="button" className={button} onClick={() => void change(localTutor ? browserMemory.clearAndPause : browserMemory.clear, "Learning memory cleared and turned off.")}>Delete all saved data</button>
         <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
       </div>}
 
@@ -163,7 +164,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
-                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode ? "Open saved lesson" : "Prepare resume message"}</button>
+                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode && !localTutor ? "Open saved lesson" : "Prepare resume message"}</button>
               <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
                 editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
               {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&

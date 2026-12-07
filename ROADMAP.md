@@ -239,3 +239,11 @@ and other subjects. Define subject-specific teaching goals and validation before
 expansion. Real-time voice conversation, authentication, and payments remain future
 evaluations. Mathematics, physics, and chemistry need subject-specific
 learning goals and validation.
+
+## Product recovery — conversation-first PadhAI
+
+**In progress.** PadhAI opens into a general-purpose conversational tutor for programming, mathematics, science, and other learning questions. Discussion remains the default. Worked answers require Get Solution. The solo editor, scripted Binary Search Lab, fixed lesson navigation, and the deterministic public lab as the product entry point are superseded directions. The compiler and native runtime tracing remain archived. Preserve reusable visualization, walkthrough, assessment, multilingual and voice engines for separately reviewed increments.
+
+Increment 1 evaluates the pinned Qwen3-1.7B ONNX q4f16 conversion using a dedicated browser worker. The learner explicitly starts the approximately 1.44 GB first download. Generation runs on the device, with no remote-provider fallback. The public Gemini gate remains in force. Browser-local learning memory defaults on only for new learners with safe cross-tab storage. Existing pause settings survive, and clearing saved data keeps memory paused. Chat history stays separate and only lasts while the tab remains open.
+
+**Production acceptance pending.** Require measured cold and warm performance, successful novel questions across subjects, useful follow-ups and changes of teaching approach, English, Hindi and Hinglish quality, device and browser coverage, and network traces confirming local inference. Small-model semantic spoiler leakage and output quality require evaluation. Keep the dependency, CI, coverage, CSP, provider eligibility, distributed session and quota, speech, accessibility, teaching quality, memory, visualization, and multi-subject work above open.
