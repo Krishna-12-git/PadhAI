@@ -52,6 +52,9 @@ function discussionResponse<T>(reply: T, context?: CodingTutorContext, switched 
   if (context?.activeTopic) {
     response.headers.set("X-PadhAI-Topic", encodeURIComponent(context.activeTopic.toWellFormed()));
   }
+  if (context?.languagePreference) {
+    response.headers.set("X-PadhAI-Reply-Language", `${context.languagePreference.language}-${context.languagePreference.script}`);
+  }
   if (switched) response.headers.set("X-PadhAI-Topic-Switched", "true");
   return response;
 }
@@ -117,7 +120,7 @@ async function handleAssessment(input: AssessmentAction, session: ServerSessionS
     }
     concurrentGenerations++;
     try {
-      result = await evaluateReasoning(question, input.answer as string, signal);
+      result = await evaluateReasoning(question, input.answer as string, signal, assessment.languagePreference);
     } finally {
       concurrentGenerations--;
     }
@@ -217,11 +220,11 @@ export async function POST(request: Request) {
     if (!output) return jsonError("The tutor returned an unusable reply. Please retry.", 502);
 
     if (output.mode === "discussion" && input.action === "discuss") {
-      const { disposition, topic, learningUpdate, assessmentQuestions, ...reply } = output;
+      const { disposition, topic, learningUpdate, assessmentQuestions, languagePreference, ...reply } = output;
       if (disposition === "off_topic") {
         const correction = teachingGuidance(input.message, previous?.learning);
-        if (previous && (correction.clearInference || JSON.stringify(correction.stated) !== JSON.stringify(previous.learning?.stated ?? {}))) {
-          const corrected = { ...previous, ...practiceFields(session.codingTutor), learning: advanceLearningState(previous.learning, { message: input.message }, undefined, false) };
+        if (previous && (languagePreference !== previous.languagePreference || correction.clearInference || JSON.stringify(correction.stated) !== JSON.stringify(previous.learning?.stated ?? {}))) {
+          const corrected = { ...previous, languagePreference, ...practiceFields(session.codingTutor), learning: advanceLearningState(previous.learning, { message: input.message }, undefined, false) };
           if (!commitCodingTutorContext(session, corrected)) return jsonError("The session changed while the tutor was responding. Please retry.", 409);
           return discussionResponse(reply, corrected);
         }
@@ -248,9 +251,9 @@ export async function POST(request: Request) {
       }, learningUpdate, switched);
       const tutorText = [reply.feedback, reply.hint, reply.snippet].filter(Boolean).join("\n");
       const latestPractice = switched ? undefined : session.codingTutor;
-      const assessment = assessmentQuestions ? createAssessment(assessmentQuestions)
+      const assessment = assessmentQuestions ? createAssessment(assessmentQuestions, Date.now(), languagePreference)
         : latestPractice?.assessment && latestPractice.assessment.expiresAt > Date.now() ? latestPractice.assessment : undefined;
-      if (!commitCodingTutorContext(session, appendDiscussion({ ...learningContext, learning, assessment, assessmentEvidence: latestPractice?.assessmentEvidence }, input.message, tutorText))) {
+      if (!commitCodingTutorContext(session, appendDiscussion({ ...learningContext, languagePreference, learning, assessment, assessmentEvidence: latestPractice?.assessmentEvidence }, input.message, tutorText))) {
         return jsonError("The session changed while the tutor was responding. Please retry.", 409);
       }
       const priorMistakes = switched ? [] : previous?.learning?.misconceptions ?? [];
@@ -262,7 +265,7 @@ export async function POST(request: Request) {
           item.concept.toLowerCase() === proposedMistake.concept.toLowerCase()))) ? proposedMistake : undefined;
       const memoryEvent = input.remember && !updatedCode
         ? discussionMemoryEvent(learningContext.activeTopic, { ...learningUpdate, misconception }, input.message) : undefined;
-      return discussionResponse({ ...reply, ...(memoryEvent ? { memoryEvent } : {}), ...(assessmentQuestions && assessment ? { assessment: presentAssessment(assessment) } : {}) }, learningContext, switched);
+      return discussionResponse({ ...reply, ...(memoryEvent ? { memoryEvent } : {}), ...(assessmentQuestions && assessment ? { assessment: presentAssessment(assessment) } : {}) }, { ...learningContext, languagePreference }, switched);
     }
 
     if (output.mode !== "solution") return jsonError("Unexpected tutor mode.", 500);

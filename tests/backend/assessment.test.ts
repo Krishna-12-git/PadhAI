@@ -346,6 +346,20 @@ describe("session-authoritative optional practice", () => {
     expect(payload()).not.toHaveProperty("assessmentEvidence");
   });
 
+  it("carries an explicit assessment script into feedback and rejects confident script mismatches", async () => {
+    const question = { ...reasoning, prompt: "कतार में अगला तत्व कैसे चुनते हैं?", rubric: "क्रम का उल्लेख करें।" };
+    generate.mockResolvedValueOnce(plan(question));
+    const reply = await send({ message: "Please give me a reasoning question in Hindi." });
+    expect(reply.headers.get("X-PadhAI-Reply-Language")).toBe("Hindi-Devanagari");
+    const { assessment } = await reply.json();
+    const answer = { action: "assess_answer", assessment_id: assessment.id, question_index: 0, answer: "पहला तत्व पहले निकलेगा।" };
+    generate.mockResolvedValueOnce(envelope({ outcome: "correct", feedback: "The oldest item leaves first." }));
+    expect((await send(answer)).status).toBe(502);
+    generate.mockResolvedValueOnce(envelope({ outcome: "correct", feedback: "पहले जोड़ा गया तत्व पहले निकलेगा।" }));
+    expect((await (await send(answer)).json()).assessment.result).toMatchObject({ outcome: "correct", method: "ai" });
+    expect(prompt().config.systemInstruction).toContain("Use Hindi in Devanagari script");
+  });
+
   it("honors an explicitly requested assessment language", async () => {
     generate.mockResolvedValueOnce(plan(yesNo));
     await send({ message: "Please quiz me on queues in Hindi." });

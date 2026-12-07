@@ -13,7 +13,7 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 interface Props {
   onClose: () => void;
-  onResume: (key: string, generation: string, label: string) => void;
+  onResume: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
   resumeBlocked: boolean;
 }
 
@@ -129,6 +129,11 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
             <option value="">Match my message</option><option>English</option><option>Hindi</option><option>Hinglish</option>
           </select>
         </label>
+        {memory.preferences.language === "Hindi" && <label className={label}>Hindi writing script
+          <select className={select} value={memory.preferences.hindiScript ?? ""} onChange={(event) => void change(() => updatePreference("hindiScript", event.target.value), "Preference saved.")}>
+            <option value="">Devanagari by default</option><option value="Devanagari">Devanagari</option><option value="Latin">Romanized Hindi</option>
+          </select>
+        </label>}
       </details>}
 
       <section aria-labelledby="saved-topics">
@@ -156,7 +161,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked}
-                onClick={() => onResume(key, memory!.generation, topic.label)}>Prepare resume message</button>
+                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>Prepare resume message</button>
               <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
                 editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
               {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&

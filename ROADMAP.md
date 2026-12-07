@@ -14,6 +14,7 @@ implementation evidence. Functional acceptance requires the real integration.
 | `d986243` | Coding workspace | Completed and verified. Editor drafts, language loading and code-context isolation have regression coverage. |
 | `07b0d90` | Secure execution integration | Implemented but awaiting functional verification. Mocked execution and unconfigured-worker behavior were verified. No genuine execution acceptance. |
 | `50fbc89` | Educational visualization engine | Completed and verified for the checkpoint scope. 170 tests, 92.37% line coverage, desktop/tablet/mobile fixtures, and targeted live Gemini examples. Owner verified the default build. Model omissions, language drift, unsolicited code and semantic spoiler risks remain open. |
+| `e9384cb` | Phase 10 and 10A learning memory | Completed and verified for the checkpoint scope. 243 tests, 93.23% line coverage, owner-verified Turbopack build. |
 | `cfa09ef` | Phase 9 active learning | Completed and verified for the checkpoint scope. 210 tests, 92.63% line coverage and owner-verified Turbopack build. |
 | `36f7bea` | Phase 6 voice input | Implemented but awaiting functional verification. 181 tests, 92.33% line coverage, and mocked speech verified in desktop, tablet and mobile browser viewports. |
 
@@ -101,8 +102,8 @@ answer-key semantic validation and open-ended feedback across future subjects.
 
 ## Personalized learning memory and revision
 
-**Completed and verified for the implementation checkpoint.** Phase 10 is uncommitted on
-`feature/padhai-v2-learning-memory` from `cfa09ef`. Browser-local opt-in,
+**Completed and verified for the implementation checkpoint.** Phase 10 was
+recorded at `e9384cb` on `feature/padhai-v2-learning-memory`. Browser-local opt-in,
 bounded v2 records, local revision dates, explicit resume, topic deletion,
 observation removal, export and an independent reset are implemented. A bounded
 single-topic context goes to Gemini only on explicit resume submission. Web
@@ -124,8 +125,7 @@ labels, which now have regression coverage. A prose-only practice response
 also occurred before a structured retry. Neither example establishes general
 teaching or answer-key quality.
 
-**Completed and verified for the Phase 10A hardening checkpoint.** The same
-branch remains based on `cfa09ef` with uncommitted changes. The final suite
+**Completed and verified for the Phase 10A hardening checkpoint.** These changes were included in `e9384cb`. The final suite
 passed 243 tests with 93.23% line, 90.14% statement, 83.96% branch and 89.33%
 function coverage. The new tests cover consent changes during requests,
 deleted records, failed locks and writes, corrupted records, storage and
@@ -146,6 +146,39 @@ physical devices. Validate revision effectiveness over time and sample
 personalized teaching quality and answer-key accuracy. Continue reviewing
 cross-device synchronization feasibility, only with explicit consent and a
 viable zero-additional-cost architecture.
+
+## Natural multilingual interaction
+
+**Completed and verified for the implementation checkpoint.** Phase 11 is
+uncommitted on `feature/padhai-v2-natural-interaction` from `e9384cb`.
+Explicit reply preferences distinguish English, Hindi in Devanagari, Romanized
+Hindi, and Hinglish. New explicit choices override the active session preference.
+Opted-in resume can apply a saved Hindi script choice. Browser playback uses
+matching voices marked local, visible tutor prose, and an explicit gesture.
+Speech and dictation interrupt each other. No audio storage, paid services,
+or extra language-detection or speech-generation requests were added.
+
+Verification covered 262 tests, 93.40% lines, 90.07% statements, 84.13% branches,
+and 89.44% functions. Lint, typecheck, diff checks, both audits, and the Webpack
+production build passed. Default Turbopack hit the sandbox PostCSS worker port
+restriction. Chromium fixtures covered 1440, 820, and 390 pixels in both themes.
+The native browser reported local English and Hindi voices and completed native
+English synthesis events in the workspace. Audio quality was not heard and
+Phase 11 did not activate the microphone. Previous native recognition attempts
+remain recorded above.
+
+**Production acceptance pending.** Verify audible English, Hindi, and Hinglish
+quality, genuine multilingual recognition, physical-device and screen-reader
+usability, and cross-browser behavior. Live Gemini sampling followed explicit
+script switches in prose and a Romanized Hindi resume, but some generated
+captions stayed English, one explicit diagram was omitted, one Hindi assessment
+request failed upstream, and a repeated explanation changed the example while
+retaining an analogy. A final Devanagari reasoning question and its AI-assisted
+feedback both passed after the language request parser was corrected. Continue sampling educational walkthrough consistency,
+technical accuracy, language adherence, answer-key semantics, and spoilers.
+
+**Planned.** Evaluate real-time voice interaction, interruption handling, local
+model options, privacy and quota constraints separately before any rollout.
 
 ## Tutor and visualization quality
 
@@ -171,5 +204,6 @@ The project must add zero infrastructure expenditure.
 
 **Planned.** Grow PadhAI into a general learning platform for mathematics, science,
 and other subjects. Define subject-specific teaching goals and validation before
-expansion. Voice output, real-time voice conversation, authentication, and payments
-remain outside Phase 6 and can be evaluated independently.
+expansion. Real-time voice conversation, authentication, and payments remain future
+evaluations. Mathematics, physics, and chemistry need subject-specific
+learning goals and validation.

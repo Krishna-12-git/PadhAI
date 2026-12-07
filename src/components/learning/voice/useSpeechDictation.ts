@@ -114,7 +114,13 @@ export function useSpeechDictation(onFinal: (transcript: string) => void) {
       setPreview(truncateSpeech([final, interim].filter(Boolean).join(" "), MAX_DICTATION_CHARS));
       if (final.length >= MAX_DICTATION_CHARS || results.length >= 128) stop();
     };
-    recognition.onerror = ({ error }) => finish(session, true, speechError(error));
+    recognition.onerror = ({ error }) => {
+      if (active.current !== session) return;
+      if (session.final && (error === "network" || error === "aborted")) {
+        finish(session, true);
+        setNotice("Dictation was interrupted. Finalized words were kept. Review your message before sending.");
+      } else finish(session, true, speechError(error));
+    };
     recognition.onend = () => finish(session, false);
     session.timer = setTimeout(() => {
       if (active.current !== session) return;

@@ -1,3 +1,4 @@
+import type { TutorLanguagePreference } from "./tutor-language";
 import type { CodeLanguage } from "@/lib/shared/code-languages";
 import { BINARY_SEARCH_LESSON } from "@/lib/shared/constants";
 import type { AssessmentEvidence, AssessmentSession } from "./assessment";
@@ -14,6 +15,7 @@ export interface CodingTutorContext {
   learnerCodeLanguage?: CodeLanguage;
   activeTopic?: string;
   learning?: LearningState;
+  languagePreference?: TutorLanguagePreference;
   assessment?: AssessmentSession;
   assessmentEvidence?: AssessmentEvidence[];
   latestSolution?: Omit<CodingTutorSolution, "edge_cases">;

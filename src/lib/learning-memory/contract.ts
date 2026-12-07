@@ -19,12 +19,19 @@ export const learningText = (limit: number) => z.string().trim().min(1).max(limi
   .refine((value) => !/^(?:#!|(?:import|from|return|print|console\.log)\s*\()/iu.test(value));
 export const topicLabel = learningText(80);
 export const topicKey = (label: string) => `coding:${label.normalize("NFC").trim().replace(/ +/g, " ").toLowerCase()}`;
-export const resumeMessage = (label: string) => `Help me revisit ${label}. Give me a next step to practice.`;
+export function resumeMessage(label: string, preference?: z.infer<typeof preferences>) {
+  if (preference?.language === "Hindi") return preference.hindiScript === "Latin"
+    ? `Mujhe ${label} dohrana hai. Abhyas ka agla kadam bataiye.`
+    : `मुझे ${label} दोहराना है। अभ्यास का अगला कदम बताइए।`;
+  if (preference?.language === "Hinglish") return `${label} revise karna hai. Practice ka ek next step batao.`;
+  return `Help me revisit ${label}. Give me a next step to practice.`;
+}
 const date = z.number().int().min(0).max(8.64e15);
 export const preferences = z.strictObject({
   depth: z.enum(["simple", "advanced"]).optional(),
   style: z.enum(["analogy", "example", "socratic", "concept"]).optional(),
   check: z.literal("skip").optional(),
+  hindiScript: z.enum(["Latin", "Devanagari"]).optional(),
   language: z.enum(["English", "Hindi", "Hinglish"]).optional(),
 });
 const observation = learningText(100);

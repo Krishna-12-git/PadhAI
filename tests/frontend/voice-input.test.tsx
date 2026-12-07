@@ -123,6 +123,25 @@ describe("voice input in the tutor composer", () => {
     expect(begin()).not.toBe(speech);
   });
 
+  it("uses English India for a mixed-language attempt and keeps only finalized words after interruption", () => {
+    const fetchTutor = vi.spyOn(globalThis, "fetch");
+    render(<CodingTutorWorkspace />);
+    edit("Typed");
+    fireEvent.change(screen.getByLabelText("Dictation language"), { target: { value: "mixed" } });
+    expect(screen.getByText(/Mixed Hindi and English can be misheard/)).toBeVisible();
+    const speech = begin();
+    expect(speech.lang).toBe("en-IN");
+    speech.emitResults("FIFO samjhao", ["unfinished"]);
+    const stale = speech.onerror;
+    act(() => speech.onerror?.({ error: "network" }));
+    expect(draft()).toHaveValue("Typed FIFO samjhao");
+    expect(screen.getByRole("status")).toHaveTextContent(/Finalized words were kept/);
+    begin();
+    act(() => stale?.({ error: "network" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Listening");
+    expect(fetchTutor).not.toHaveBeenCalled();
+  });
+
   it("handles unexpected end without speech and cancels stale events across retries", () => {
     const view = render(<CodingTutorWorkspace />);
     const speech = begin();

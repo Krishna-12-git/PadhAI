@@ -162,6 +162,17 @@ describe("version 2 coding tutor with mocked Gemini SDK", () => {
     expect(lastPrompt().config.systemInstruction).toContain("explicitly requested English");
   });
 
+  it("persists a script choice, then lets a new explicit language override it", async () => {
+    const first = await send({ message: "Explain queues in Romanized Hindi." });
+    expect(first.headers.get("X-PadhAI-Reply-Language")).toBe("Hindi-Latin");
+    const followUp = await send({ message: "Front ka kaam kya hai?" });
+    expect(followUp.headers.get("X-PadhAI-Reply-Language")).toBe("Hindi-Latin");
+    expect(lastPrompt().config.systemInstruction).toContain("Use Hindi in Latin script");
+    const switchLanguage = await send({ message: "Please switch to English." });
+    expect(switchLanguage.headers.get("X-PadhAI-Reply-Language")).toBe("English-Latin");
+    expect(lastPrompt().config.systemInstruction).toContain("Use English in Latin script");
+  });
+
   it("omits malformed diagram data and preserves the valid tutor reply", async () => {
     for (const visualization_plan of [false, "{broken", JSON.stringify({
       version: 1, type: "graph", title: "Graph", description: "Broken edge.", directed: true,

@@ -95,10 +95,11 @@ function WorkedSolution({ solution, onInsert }: { solution: CodingTutorSolution;
   </div>;
 }
 
-export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion, canPlayVisualization }: {
+export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion, canPlayVisualization, onListen }: {
   entry: ConversationEntry;
   onOfferInsertion?: (candidate: TutorCodeInsertion) => void;
   canPlayVisualization?: boolean;
+  onListen?: (entry: Exclude<ConversationEntry, { mode: "learner" }>) => void;
 }) {
   if (entry.mode === "learner") {
     return <article className="ms-auto w-fit max-w-[92%] min-w-0 rounded-2xl rounded-se-sm bg-[var(--accent-lavender-soft)] px-4 py-3 text-sm sm:max-w-[80%]">
@@ -121,6 +122,8 @@ export const TutorMessage = memo(function TutorMessage({ entry, onOfferInsertion
       {entry.snippet && <CodeBlock source={entry.snippet} label="Illustrative code"
         onInsert={onOfferInsertion ? () => onOfferInsertion({ source: entry.snippet!, kind: "snippet" }) : undefined} />}
     </>}
+    {onListen && <button type="button" className="mt-2 min-h-11 rounded-full px-3 text-sm font-semibold underline focus-visible:outline-2 focus-visible:outline-[var(--accent-lavender-strong)]"
+      onClick={() => onListen(entry)}>Listen <span className="sr-only">to {entry.mode === "solution" ? "worked solution" : "tutor reply"}</span></button>}
     {entry.walkthrough && <WalkthroughCard walkthrough={entry.walkthrough} current={canPlayVisualization} />}
     {entry.visualization && <VisualizationCard visualization={entry.visualization} canPlay={canPlayVisualization} />}
   </article>;

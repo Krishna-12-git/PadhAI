@@ -591,3 +591,32 @@ Marking a review complete changes the schedule without creating assessment
 evidence. Opening a card leaves the schedule alone. Very far-future due dates
 are treated as due after a substantial backwards clock change. This is a
 product heuristic whose long-term learning effectiveness has yet to be validated.
+
+### Natural multilingual interaction and tutor audio
+
+Ask for English, Hindi in Devanagari, Romanized Hindi, or Hinglish. An explicit
+switch takes effect for the current reply and subsequent turns in that session.
+New Conversation clears the session choice. An authorized topic resume can
+apply a saved language and optional Hindi script preference. Assessment feedback
+uses the question's language and script. Generated prose and diagrams can still
+drift. Programming syntax, identifiers, and literal outputs should stay intact.
+
+Dictation uses the browser's existing English (India) or Hindi (India) locale.
+The Hinglish attempt option uses English (India) too. Browsers can mishear mixed
+speech, vary the writing script, or use a remote recognition service. After a
+network or recognition interruption, finalized words may be kept in the editable
+draft. Device keyboard dictation and typing remain available.
+
+Use **Listen** on a tutor reply to hear its visible explanation. Controls show
+actual starting, speaking, paused, finished, or error states, with pause, resume,
+stop, restart and voice and speed choices. Voice and speed apply on restart and
+are kept in memory for the current workspace. PadhAI only selects matching voices
+the browser reports as local. The available voices and pronunciation depend on
+the device and browser, and playback is unavailable when a matching voice is
+missing. Voice playback omits source blocks and link destinations, keeps useful
+inline terms, and caps the spoken excerpt at 2,800 characters. Visible code and
+visualizations remain available to inspect.
+
+Dictation and tutor audio stop one another. Navigation, conversation reset and
+topic changes clear playback. PadhAI does not store audio, initiate microphone
+capture or playback automatically, or make extra tutor requests for speech.

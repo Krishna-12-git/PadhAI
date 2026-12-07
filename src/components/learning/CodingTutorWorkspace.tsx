@@ -10,6 +10,8 @@ import { dispatchWithMemory, rememberInBrowser } from "@/lib/learning-memory/sto
 import type { Memory } from "@/lib/learning-memory/model";
 import { resumeMessage, selectContext, topicKey } from "@/lib/learning-memory/contract";
 import { appendDictation } from "@/lib/frontend/speech-recognition";
+import { useTutorPlayback } from "./voice/useTutorPlayback";
+import { PlaybackControls } from "./voice/PlaybackControls";
 import { VoiceInput } from "./voice/VoiceInput";
 import { TutorMessage, type ConversationEntry } from "./TutorMessage";
 
@@ -46,6 +48,32 @@ const TEACHING_FOLLOW_UPS = [
   ["Go deeper", "Please explain this in more depth."],
   ["Try a practice question", "Please give me a practice question on this topic."],
 ] as const;
+const LOCAL_FOLLOW_UPS = {
+  "Hindi-Devanagari": [
+    ["और आसान समझाएँ", "इसे और आसान शब्दों में समझाइए।"],
+    ["छोटा उदाहरण", "एक छोटे उदाहरण से समझाइए।"],
+    ["चित्र से समझाएँ", "कृपया इसे चित्र से समझाइए।"],
+    ["एक संकेत", "एक संकेत दीजिए।"],
+    ["और विस्तार", "इसे और विस्तार से समझाइए।"],
+    ["अभ्यास करें", "अभ्यास प्रश्न दीजिए।"],
+  ],
+  "Hindi-Latin": [
+    ["Aur aasan shabdon mein", "Ise aur aasan shabdon mein samjhaiye."],
+    ["Chhota udaharan", "Ek chhote udaharan se samjhaiye."],
+    ["Chitra se samjhein", "Please visualize this with a guided diagram."],
+    ["Ek sanket", "Ek sanket dijiye."],
+    ["Aur vistaar", "Ise aur vistaar se samjhaiye."],
+    ["Abhyas karein", "Abhyas ke liye ek sawaal dijiye."],
+  ],
+  "Hinglish-Latin": [
+    ["Simpler explanation", "Simple tareeke se samjhao."],
+    ["Ek example", "Example se samjhao."],
+    ["Diagram se dekhein", "Please visualize this with a guided diagram."],
+    ["Ek hint", "Please give me one hint."],
+    ["Aur detail", "Detail mein samjhao."],
+    ["Practice karein", "Ek practice question do."],
+  ],
+} as const;
 const SECONDARY_BUTTON = "min-h-10 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold hover:border-[var(--accent-lavender)] disabled:opacity-45";
 const TEXTAREA = "block w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)]";
 
@@ -81,6 +109,8 @@ export function CodingTutorWorkspace() {
   const log = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const cancelVoice = useRef<(() => void) | null>(null);
+  const interruptDictation = useCallback(() => cancelVoice.current?.(), []);
+  const playback = useTutorPlayback(interruptDictation);
   const insertDictation = useCallback((text: string) => {
     setResume(undefined);
     setDraft((current) => appendDictation(current, text, MAX_MESSAGE_CHARS));
@@ -174,6 +204,7 @@ export function CodingTutorWorkspace() {
     if (action === "discuss" && (!message.trim() || submittedCode.length > MAX_CODE_CHARS)) return false;
 
     cancelVoice.current?.();
+    if (action === "reset") playback.clear();
     const previousRequest = request.current;
     const controller = new AbortController();
     request.current = controller;
@@ -194,7 +225,8 @@ export function CodingTutorWorkspace() {
         ticket = saved?.generation;
         const resumeMatches = !fromEditor && !submittedCode.trim() && !preset && !context.active &&
           resume?.message === message && ticket && resume.generation === ticket;
-        const topic = resumeMatches ? saved?.topics.find((item) => topicKey(item.label) === resume.key) : undefined;
+        const topic = resumeMatches ? saved?.topics.find((item) => topicKey(item.label) === resume.key
+          && resumeMessage(item.label, saved.preferences) === message) : undefined;
         session_id = topic ? (session.current = crypto.randomUUID()) : session.current ??= crypto.randomUUID();
         return requestCodingTutor(action === "discuss"
           ? {
@@ -248,6 +280,7 @@ export function CodingTutorWorkspace() {
         if (!fromEditor || nextContext.active) setPreset(false);
         if (!nextContext.preset) setShowLab(false);
         if (nextContext.switched) {
+          playback.clear();
           setTopicStart(mentor.id);
           setEditorScope((value) => value + 1);
           setInsertion(null);
@@ -303,12 +336,12 @@ export function CodingTutorWorkspace() {
     window.requestAnimationFrame(() => memoryTrigger.current?.focus());
   }
 
-  async function prepareResume(key: string, generation: string, label: string) {
+  async function prepareResume(key: string, generation: string, label: string, preferences: Memory["preferences"]) {
     if (request.current || draft.trim() || code.trim()) return;
     closeDashboard();
     if ((session.current || needsReset) && !await run("reset")) return;
     cancelVoice.current?.();
-    const message = resumeMessage(label);
+    const message = resumeMessage(label, preferences);
     setResume({ key, generation, message });
     setPreset(false);
     setExpanded(false);
@@ -340,7 +373,7 @@ export function CodingTutorWorkspace() {
           <button ref={memoryTrigger} type="button" className={SECONDARY_BUTTON} aria-haspopup="dialog"
             onClick={() => setDashboard(true)}>Learning memory</button>
           {context.preset && <button type="button" className={SECONDARY_BUTTON} disabled={busy}
-            onClick={() => { setShowLab(true); window.scrollTo({ top: 0 }); }}>Open Binary Search Lab</button>}
+            onClick={() => { playback.clear(); cancelVoice.current?.(); setShowLab(true); window.scrollTo({ top: 0 }); }}>Open Binary Search Lab</button>}
         </div>
         {(context.topic || context.preset) && (
           <p dir="auto" className="break-words text-sm text-[var(--text-secondary)]">
@@ -348,7 +381,7 @@ export function CodingTutorWorkspace() {
           </p>
         )}
         {memoryWarning && <p role="status" className="text-sm">Learning progress could not be saved. Tutoring is still available.</p>}
-        {dashboard && <LearningDashboard onClose={closeDashboard} onResume={(key, generation, label) => void prepareResume(key, generation, label)}
+        {dashboard && <LearningDashboard onClose={closeDashboard} onResume={(key, generation, label, preferences) => void prepareResume(key, generation, label, preferences)}
           resumeBlocked={busy || throttled || Boolean(draft.trim() || code.trim())} />}
       </aside>
 
@@ -389,7 +422,8 @@ export function CodingTutorWorkspace() {
             setScrollPaused(!followLatest.current);
           }}
           className={`max-h-[56svh] overflow-y-auto overscroll-contain ${entries.length ? "space-y-3 bg-[var(--bg-page)]/55 p-4 sm:p-6" : ""}`}>
-          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} canPlayVisualization={entry.id >= topicStart && !labVisible} onOfferInsertion={entry.id >= topicStart ? offerInsertion : undefined} />)}
+          {entries.map((entry) => <TutorMessage key={entry.id} entry={entry} canPlayVisualization={entry.id >= topicStart && !labVisible} onOfferInsertion={entry.id >= topicStart ? offerInsertion : undefined}
+            onListen={playback.supported && entry.id >= topicStart && !labVisible ? playback.play : undefined} />)}
         </div>
 
         {scrollPaused && entries.length > 0 && <div className="flex justify-end px-4 pb-2">
@@ -412,6 +446,11 @@ export function CodingTutorWorkspace() {
             });
             composer.current?.focus();
           }} />}
+        <div className="px-4 empty:hidden sm:px-5">{playback.entry
+          ? <PlaybackControls playback={playback} />
+          : <p className="py-1 text-xs text-[var(--text-secondary)]">{playback.supported
+            ? "Listen uses a matching browser voice marked as local, when available."
+            : "Tutor audio is unavailable here. All replies remain available as text."}</p>}</div>
         <form onSubmit={submit} className="space-y-3 border-t border-[var(--border-hairline)] p-4 sm:p-5">
           {pending && <p role="status" className="text-sm font-medium text-[var(--accent-lavender-strong)]">
             {pending === "reset" ? "Starting a new conversation…" : pending === "get_solution" ? "Working through the solution…" : "PadhAI is thinking…"}
@@ -433,7 +472,7 @@ export function CodingTutorWorkspace() {
           {context.active && <details className="space-y-2">
             <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Ways to follow up</summary>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Teaching follow-ups">
-              {TEACHING_FOLLOW_UPS.map(([label, message]) => <button key={label} type="button"
+              {(context.language && context.language !== "English-Latin" ? LOCAL_FOLLOW_UPS[context.language] : TEACHING_FOLLOW_UPS).map(([label, message]) => <button key={label} type="button"
                 className={SECONDARY_BUTTON} disabled={busy || needsReset || draft.length + message.length + 1 > MAX_MESSAGE_CHARS}
                 onClick={() => {
                   setDraft((current) => current ? `${message}\n${current}` : message);
@@ -442,7 +481,7 @@ export function CodingTutorWorkspace() {
             </div>
           </details>}
           {!labVisible && !expanded && <VoiceInput ref={cancelVoice} disabled={busy || needsReset}
-            hideOnMobile={editorOpen && mobilePane === "editor"} onFinal={insertDictation} />}
+            hideOnMobile={editorOpen && mobilePane === "editor"} onBeforeStart={playback.clear} onFinal={insertDictation} />}
           <details open={code ? true : undefined}>
             <summary className="w-fit cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Attach source code</summary>
             <label htmlFor="tutor-code" className="sr-only">Source code to share</label>

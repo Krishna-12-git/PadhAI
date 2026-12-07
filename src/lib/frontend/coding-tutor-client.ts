@@ -14,6 +14,7 @@ export interface TutorContextMetadata {
   preset: boolean;
   topic?: string;
   switched: boolean;
+  language?: "Hindi-Devanagari" | "Hindi-Latin" | "Hinglish-Latin" | "English-Latin";
 }
 
 export class CodingTutorError extends Error {
@@ -72,11 +73,13 @@ export async function requestCodingTutor(payload: CodingTutorRequest, signal: Ab
         const active = response.headers.get("X-PadhAI-Active-Problem");
         if (parsed.success && (active === "true" || active === "false")) {
           const topic = response.headers.get("X-PadhAI-Topic");
+          const language = response.headers.get("X-PadhAI-Reply-Language");
           try {
             const context: TutorContextMetadata = {
               active: active === "true",
               preset: response.headers.get("X-PadhAI-Preset") === "binary-search-31",
               switched: response.headers.get("X-PadhAI-Topic-Switched") === "true",
+              ...(language === "Hindi-Devanagari" || language === "Hindi-Latin" || language === "Hinglish-Latin" || language === "English-Latin" ? { language } : {}),
               topic: topic ? decodeURIComponent(topic) : undefined,
             };
             return { mode: "discussion" as const, ...parsed.data, context, ...(memoryEvent ? { memoryEvent } : {}), ...(assessment.success ? { assessment: assessment.data } : {}), ...(visualization ? { visualization } : {}), ...(walkthrough ? { walkthrough } : {}) };

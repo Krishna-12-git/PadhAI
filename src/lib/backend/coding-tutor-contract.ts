@@ -30,7 +30,8 @@ export const CodingTutorRequestSchema = z.union([
   })
     .refine((request) => !(request.problem && request.preset), "Choose a problem or a preset.")
     .refine((request) => !request.resume_memory || (request.remember && !request.code && !request.problem &&
-      !request.preset && !request.expect_active && request.message === resumeMessage(request.resume_memory.topic)),
+      !request.preset && !request.expect_active && (request.message === resumeMessage(request.resume_memory.topic) ||
+        request.message === resumeMessage(request.resume_memory.topic, request.resume_memory.preferences))),
     "Saved context requires an explicit fresh-topic resume.")
     .refine((request) => !request.code_language || !!request.code, "A code language requires source code."),
   z.strictObject({ action: z.literal("get_solution"), session_id }),
