@@ -54,6 +54,8 @@ export function ConversationTutor() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [setupOpen, setSetupOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
+  const drawerOpener = useRef<HTMLButtonElement>(null);
+  const settingsReturnFocus = useRef<HTMLButtonElement | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const worker = useRef<ReturnType<typeof createTutorWorker> | null>(null);
   const pending = useRef<Pending | null>(null);
@@ -245,7 +247,11 @@ export function ConversationTutor() {
       </nav>
       <div className={styles.sidebarFooter}>
         <button type="button" className={styles.settingsButton} aria-haspopup="dialog"
-          onClick={() => { closeDrawer(); setSettingsOpen(true); }}>
+          onClick={(event) => {
+            settingsReturnFocus.current = mobile ? drawerOpener.current : event.currentTarget;
+            closeDrawer();
+            setSettingsOpen(true);
+          }}>
           <Icon name="settings" /><span>Settings</span>
         </button>
         <ThemeToggle />
@@ -273,7 +279,7 @@ export function ConversationTutor() {
     <main id="main-content" tabIndex={-1} className={styles.workspace}>
       <header className={styles.header}>
         <div>
-          <button type="button" aria-label="Open sidebar" className={`${styles.iconButton} ${styles.mobileMenu}`}
+          <button type="button" aria-label="Open sidebar" ref={drawerOpener} className={`${styles.iconButton} ${styles.mobileMenu}`}
             onClick={() => drawer.current?.showModal?.()}><Icon name="panel" /></button>
           {!sidebarOpen && <button type="button" aria-label="Expand sidebar" className={`${styles.iconButton} ${styles.desktopMenu}`}
             onClick={() => setSidebarOpen(true)}><Icon name="panel" /></button>}
@@ -350,7 +356,10 @@ export function ConversationTutor() {
         </div>
       </div>
     </main>
-    {settingsOpen && <LearningDashboard localTutor onClose={() => setSettingsOpen(false)} resumeBlocked={busy}
+    {settingsOpen && <LearningDashboard localTutor onClose={() => {
+      setSettingsOpen(false);
+      window.requestAnimationFrame(() => settingsReturnFocus.current?.focus());
+    }} resumeBlocked={busy}
       onResume={(key, generation, label, preferences) => {
         const current = browserMemory.read().memory;
         if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;

@@ -273,6 +273,7 @@ it("moves local memory controls into named Settings and preserves a pause across
   await waitFor(() => expect(state().enabled).toBe(false));
   await user.click(within(dialog).getByRole("button", { name: "Close settings" }));
   expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  await waitFor(() => expect(settings).toHaveFocus());
   first.unmount();
 
   render(<ConversationTutor />);
