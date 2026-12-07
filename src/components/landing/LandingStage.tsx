@@ -4,6 +4,7 @@ import { memo } from "react";
 import { LandingHeroIllustration } from "@/components/landing/LandingHeroIllustration";
 
 interface LandingStageProps {
+  publicMode?: boolean;
   onStartLearning: () => void;
   hasStartedRun: boolean;
 }
@@ -41,10 +42,11 @@ const EXPERIENCE_PILLARS = [
 export const LandingStage = memo(function LandingStage({
   onStartLearning,
   hasStartedRun,
+  publicMode = false,
 }: LandingStageProps) {
   function scrollToHowItWorks() {
     const el = document.getElementById("how-it-works");
-    el?.scrollIntoView({ behavior: "smooth" });
+    el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
   return (
@@ -58,7 +60,7 @@ export const LandingStage = memo(function LandingStage({
                 Padh<span style={{ color: "var(--wordmark-ai)" }}>AI</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span>Adaptive AI Tutor</span>
+              <span>{publicMode ? "Public learning lab" : "Adaptive AI Tutor"}</span>
             </p>
 
             <div className="relative inline-block">
@@ -98,9 +100,7 @@ export const LandingStage = memo(function LandingStage({
             </div>
 
             <p className="max-w-lg text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-              An adaptive AI tutor that guides your thinking, speaks your
-              language, and turns complex concepts into meaningful
-              understanding.
+              {publicMode ? "Explore coding concepts, step through examples, and test your understanding with curated practice." : "An adaptive AI tutor that guides your thinking, speaks your language, and turns complex concepts into meaningful understanding."}
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -125,8 +125,7 @@ export const LandingStage = memo(function LandingStage({
             </div>
 
             <p className="text-xs font-medium tracking-wide text-[var(--text-muted)]">
-              Personalized guidance · Multilingual learning · Interactive
-              visualization
+              {publicMode ? "Curated lessons · Five-language editor · Browser-local revision" : "Personalized guidance · Multilingual learning · Interactive visualization"}
             </p>
           </div>
 
@@ -188,16 +187,25 @@ export const LandingStage = memo(function LandingStage({
 
               <div className="mt-10 space-y-2.5">
                 <h3 className="text-xl font-extrabold tracking-tight text-[var(--text-primary)]">
-                  {pillar.title}
+                  {publicMode ? { think: "Explore a concept", ai: "Practice and review", visualize: "Step through examples" }[pillar.id] : pillar.title}
                 </h3>
                 <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {pillar.description}
+                  {publicMode ? { think: "Learn stacks and linear search with short explanations and diagrams.", ai: "Check your answers and optionally save practice and revision on this browser.", visualize: "Play the scripted Binary Search Lab and work through examples at your own pace." }[pillar.id] : pillar.description}
                 </p>
               </div>
             </article>
           ))}
         </div>
       </section>
+      {publicMode && <section aria-labelledby="release-notes" className="mx-auto max-w-6xl space-y-4 px-5 pb-16 sm:px-8">
+        <h2 id="release-notes" className="text-2xl font-bold">What’s new</h2>
+        <ul className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 text-sm">
+          <li><strong>Available here.</strong> Curated coding lessons, scored practice, diagrams, the editor, and the scripted Binary Search Lab.</li>
+          <li><strong>Private development.</strong> Multilingual tutoring and editable dictation are implemented for local testing.</li>
+          <li><strong>Awaiting public access.</strong> Live AI tutoring depends on provider eligibility, privacy, and reliable shared limits.</li>
+          <li><strong>Planned.</strong> Expand learning to mathematics, physics, and chemistry.</li>
+        </ul>
+      </section>}
     </div>
   );
 });

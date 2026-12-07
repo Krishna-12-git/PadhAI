@@ -16,6 +16,7 @@ export type LearningStage =
 type TutorConnectionState = "checking" | "online" | "offline";
 
 interface AppHeaderProps {
+  publicMode?: boolean;
   activeStage: LearningStage;
   onNavigateLanding: (scrollToHowItWorks?: boolean) => void;
   onNavigateLab: () => void;
@@ -23,6 +24,7 @@ interface AppHeaderProps {
 
 export const AppHeader = memo(function AppHeader({
   activeStage,
+  publicMode = false,
   onNavigateLanding,
   onNavigateLab,
 }: AppHeaderProps) {
@@ -30,6 +32,7 @@ export const AppHeader = memo(function AppHeader({
     useState<TutorConnectionState>("checking");
 
   useEffect(() => {
+    if (publicMode) return;
     const controller = new AbortController();
 
     fetchHealthStatus(controller.signal)
@@ -46,7 +49,7 @@ export const AppHeader = memo(function AppHeader({
       });
 
     return () => controller.abort();
-  }, []);
+  }, [publicMode]);
 
   const isLabActive = activeStage !== "landing";
 
@@ -145,7 +148,7 @@ export const AppHeader = memo(function AppHeader({
               }`}
             />
             <span>
-              {connection === "online"
+              {publicMode ? "Public learning lab" : connection === "online"
                 ? "AI Tutor Online"
                 : connection === "offline"
                   ? "AI Tutor Offline"
@@ -190,7 +193,7 @@ export const AppHeader = memo(function AppHeader({
               connection === "online" ? "bg-emerald-500" : "bg-amber-500"
             }`}
           />
-          {connection === "online" ? "Tutor Online" : "Tutor Offline"}
+          {publicMode ? "Public learning lab" : connection === "online" ? "Tutor Online" : "Tutor Offline"}
         </span>
       </div>
     </header>

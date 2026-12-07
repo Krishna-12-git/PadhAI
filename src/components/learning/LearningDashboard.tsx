@@ -12,12 +12,14 @@ const outcome = { correct: "Correct", partial: "Partly correct", needs_practice:
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 interface Props {
+  publicMode?: boolean;
+  canResume?: (key: string) => boolean;
   onClose: () => void;
   onResume: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
   resumeBlocked: boolean;
 }
 
-export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
+export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode = false, canResume }: Props) {
   const [snapshot, setSnapshot] = useState(() => browserMemory.read());
   const [status, setStatus] = useState("");
   const [confirm, setConfirm] = useState<string>();
@@ -92,7 +94,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
         <h2 id="memory-heading" className="text-2xl font-extrabold">Learning memory</h2>
         <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">learning memory</span></button>
       </header>
-      <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini. Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
+      <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
           () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
@@ -112,7 +114,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
         <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
       </div>}
 
-      {memory?.enabled && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
+      {memory?.enabled && !publicMode && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
         <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
         <label className={label}>Explanation depth
           <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
@@ -138,7 +140,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
 
       <section aria-labelledby="saved-topics">
         <h3 id="saved-topics" className="font-bold">Continue learning</h3>
-        {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, discuss a concept or complete a practice question to begin.</p>}
+        {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
         {topics.length > 0 && <>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
           {resumeBlocked && <p className="mt-1 text-sm">Finish the current request and send or clear any text or attached code before resuming.</p>}
@@ -160,8 +162,8 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked }: Props) {
               {topic.outcomes.map((item, index) => <p key={index}>{date.format(item.at)} · {item.concept} · {outcome[item.outcome]} ({item.method === "objective" ? "answer key" : "AI feedback"})</p>)}
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked}
-                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>Prepare resume message</button>
+              <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
+                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode ? "Open saved lesson" : "Prepare resume message"}</button>
               <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
                 editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
               {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&

@@ -1,3 +1,5 @@
+import { localTutorEnabled } from "@/lib/backend/deployment-mode";
+import { readBoundedJson } from "@/lib/backend/request-body";
 import { discussionMemoryEvent, practiceMemoryEvent } from "@/lib/backend/learning/memory-event";
 import type { AssessmentAction } from "@/lib/assessment/contract";
 import { answerDigest, assessmentPromptEvidence, createAssessment, evaluateReasoning, gradeObjective, presentAssessment, type AssessmentSession, type AssessmentEvidence } from "@/lib/backend/assessment";
@@ -20,30 +22,6 @@ const MAX_CONCURRENT_GENERATIONS = 32;
 const pending = new WeakSet<ServerSessionState>();
 const assessmentPending = new WeakSet<ServerSessionState>();
 let concurrentGenerations = 0;
-
-async function readBody(request: Request) {
-  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error("Missing body");
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let total = 0;
-  let text = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
-        void reader.cancel().catch(() => {});
-        return null;
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    return { data: JSON.parse(text + decoder.decode()) as unknown };
-  } finally {
-    reader.releaseLock();
-  }
-}
 
 function discussionResponse<T>(reply: T, context?: CodingTutorContext, switched = false) {
   const response = jsonOk(reply);
@@ -133,10 +111,11 @@ async function handleAssessment(input: AssessmentAction, session: ServerSessionS
 }
 
 export async function POST(request: Request) {
+  if (!localTutorEnabled()) return jsonError("The remote tutor is unavailable in this release.", 403);
   if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
   let body;
   try {
-    body = await readBody(request);
+    body = await readBoundedJson(request, MAX_BODY_BYTES);
   } catch {
     return jsonError("Invalid JSON request body.", 400);
   }

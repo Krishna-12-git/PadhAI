@@ -20,6 +20,7 @@ import {
 } from "@/lib/shared/execution-frames";
 
 interface ExecutionLabStageProps {
+  backLabel?: string;
   onContinueToReflection?: () => void;
   onBackToGuidance: () => void;
 }
@@ -56,6 +57,7 @@ function getServerLanguageSnapshot(): ExecutionLanguageId {
 }
 
 export function ExecutionLabStage({
+  backLabel,
   onContinueToReflection,
   onBackToGuidance,
 }: ExecutionLabStageProps) {
@@ -185,7 +187,7 @@ export function ExecutionLabStage({
             onClick={onBackToGuidance}
             className="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lavender)]"
           >
-            ← {onContinueToReflection ? "Back to Guidance" : "Back to Conversation"}
+            ← {backLabel ?? (onContinueToReflection ? "Back to Guidance" : "Back to Conversation")}
           </button>
           {onContinueToReflection && <button
             type="button"

@@ -30,7 +30,7 @@ interface Props {
   onToggleExpanded: () => void;
   onCollapse: () => void;
   onDismissInsertion: () => void;
-  onDiscuss: (input: EditorDiscussion) => Promise<boolean>;
+  onDiscuss?: (input: EditorDiscussion) => Promise<boolean>;
 }
 
 export function CodingEditorPanel({
@@ -81,7 +81,7 @@ export function CodingEditorPanel({
   async function shareDraft(walkthrough = false) {
     if (busy || previousScope || !source.trim() || source.length > MAX_CODE_CHARS) return;
     const submitted = activeQuestion;
-    const accepted = await onDiscuss({
+    const accepted = await onDiscuss?.({
       message: walkthrough
         ? ["Show an educational dry run of my code as a guided hint.", submitted.trim()].filter(Boolean).join(" ").slice(0, MAX_MESSAGE_CHARS)
         : submitted.trim() || "Can you review my approach and give me a hint?",
@@ -156,7 +156,7 @@ export function CodingEditorPanel({
     </div>
     {status && <p role="status" className="px-4 pb-2 text-sm text-[var(--accent-lavender-strong)] sm:px-5">{status}</p>}
 
-    <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void shareDraft(); }} className="space-y-2 border-t border-[var(--border-hairline)] p-4 sm:p-5">
+    {onDiscuss ? <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void shareDraft(); }} className="space-y-2 border-t border-[var(--border-hairline)] p-4 sm:p-5">
       <label htmlFor="editor-question" className="block text-sm font-semibold">What would you like to discuss about this code?</label>
       <textarea id="editor-question" rows={2} maxLength={MAX_MESSAGE_CHARS}
         value={activeQuestion} onChange={(event) => setQuestion({ text: event.target.value, scope })}
@@ -174,6 +174,6 @@ export function CodingEditorPanel({
           Request Educational Dry Run
         </button>
       </div>
-    </form>
+    </form> : <p className="border-t border-[var(--border-hairline)] p-4 text-sm">Draft code in your browser. Code sharing and execution are unavailable in the public lab.</p>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { localTutorEnabled } from "./deployment-mode";
 import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import type { HintNumber, TutorHistoryTurn, TutorResponse } from "@/types/api";
 import { BINARY_SEARCH_SYSTEM_INSTRUCTION } from "./binary-search-problem";
@@ -195,6 +196,7 @@ export async function evaluateBinarySearchAttempt(params: {
   priorHintsUsed: HintNumber;
   clarificationUsed: boolean;
   history?: TutorHistoryTurn[];
+  signal?: AbortSignal;
 }): Promise<EvaluationResult> {
   const { rawText, geminiApiKey } = await generateTutorContent(
     buildEvaluationPrompt({ ...params, history: params.history ?? [] }),
@@ -202,7 +204,7 @@ export async function evaluateBinarySearchAttempt(params: {
       systemInstruction: BINARY_SEARCH_SYSTEM_INSTRUCTION,
       responseSchema: GEMINI_TUTOR_RESPONSE_SCHEMA,
       maxOutputTokens: 1024,
-    }
+    }, params.signal
   );
   const parsed = parseModelTutorResponse(rawText);
   if (!parsed) {
@@ -241,7 +243,7 @@ export async function generateTutorContent(
     isGeminiConfigured,
   } = getServerEnv();
 
-  if (!isGeminiConfigured) {
+  if (!localTutorEnabled() || !isGeminiConfigured) {
     throw new GeminiNotConfiguredError();
   }
 

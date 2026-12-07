@@ -11,7 +11,11 @@ const CodingTutorWorkspace = dynamic(
   { loading: () => <p role="status" className="p-8 text-center">Opening the Coding Tutor…</p> }
 );
 
-export function CodingTutorApp() {
+const PublicLearning = dynamic(() => import("./PublicLearning").then((module) => module.PublicLearning), {
+  loading: () => <p role="status" className="p-8 text-center">Opening the learning lab…</p>,
+});
+
+export function CodingTutorApp({ localAI = false }: { localAI?: boolean }) {
   const [inWorkspace, setInWorkspace] = useState(false);
   const [hasVisited, setHasVisited] = useState(false);
   const landingScroll = useRef<number>(0);
@@ -34,11 +38,11 @@ export function CodingTutorApp() {
   }, []);
 
   return <>
-    <AppHeader activeStage={inWorkspace ? "guidance" : "landing"} onNavigateLanding={openLanding} onNavigateLab={openWorkspace} />
+    <AppHeader publicMode={!localAI} activeStage={inWorkspace ? "guidance" : "landing"} onNavigateLanding={openLanding} onNavigateLab={openWorkspace} />
     <main id="main-content" tabIndex={-1} className="min-h-[72vh]">
-      {!inWorkspace && <LandingStage hasStartedRun={hasVisited} onStartLearning={openWorkspace} />}
-      {hasVisited && <div hidden={!inWorkspace}><CodingTutorWorkspace /></div>}
+      {!inWorkspace && <LandingStage publicMode={!localAI} hasStartedRun={hasVisited} onStartLearning={openWorkspace} />}
+      {hasVisited && <div hidden={!inWorkspace}>{localAI ? <CodingTutorWorkspace /> : <PublicLearning visible={inWorkspace} />}</div>}
     </main>
-    <AppFooter />
+    <AppFooter publicMode={!localAI} />
   </>;
 }

@@ -188,6 +188,38 @@ review recursion and dynamic programming semantics, and cover Phase 4 failure pa
 and uncovered branches. Accept with targeted engine tests, guided and worked
 playback regressions, and small live-provider evaluations.
 
+## Public deterministic release
+
+**Implemented and awaiting deployment acceptance.** Phase 12B is on
+`feature/padhai-v2-public-release`, based on `bba07ce`. Production and
+preview deny both tutor endpoints and the provider wrapper. The public
+Learning Lab offers curated Stacks and Linear Search lessons, deterministic
+objective practice and walkthroughs, browser-local memory, the five-language
+editor, optional local speech playback, and the scripted Binary Search Lab.
+The legacy tutor remains restricted to explicitly enabled local development.
+No external storage, provider change, or deployment was provisioned. Local
+verification passed 274 tests, lint, typecheck, both audits and a one-off
+Webpack build. The default Turbopack build hit the sandbox PostCSS port
+restriction. Production loopback returned 403 from both tutor endpoints
+even with a synthetic key and AI opt-in. The local-development fixture
+returned successful legacy and v2 responses. Chromium verified keyboard
+entry, local practice, saved-lesson resume, the editor, the scripted Lab,
+and reflow at desktop, tablet, and mobile widths in both themes.
+
+**Blocked for public AI.** Confirm audience and regional eligibility, data
+retention, provider project limits, and an effective hard budget before an
+approved pilot. Implement server-issued owner-bound session handles and use
+one shared atomic store to acquire a generation lease, record an idempotency
+key, reserve project and learner capacity, compare-and-set session revision,
+and release the lease. Keep session TTLs and byte caps. Use controlled failure
+when the store or budget is unavailable and keep curated learning available.
+Test alternating instances, duplicate jobs, resets during requests, lease
+expiry, failover, and exhausted quotas. Consider Upstash Redis’s recurring
+free tier (one database, 250 MB, 10 GB and 500k commands per month) without a
+payment method. Set app limits below the free allowances and verify exhaustion
+rather than treating a budget alert as a hard stop. Provider project budgets
+and multi-instance reliability remain unimplemented.
+
 ## Production hardening
 
 **Production acceptance pending.** Centralize sessions and rate limits, verify

@@ -487,3 +487,7 @@ export function runPreEvaluationGuards(
 
   return null;
 }
+
+export function isCurrentLegacySession(session: ServerSessionState): boolean {
+  return sessionStore.get(sessionKey(session.id, "legacy")) === session;
+}

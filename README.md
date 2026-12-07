@@ -7,6 +7,51 @@
 
 PadhAI is an adaptive AI tutor that guides your thinking, speaks your language, and turns complex concepts into meaningful understanding. Built with Next.js App Router, React 19, TypeScript, Tailwind CSS v4, and the Google Gemini API.
 
+## Public release and local AI
+
+The default public experience includes authored **Stacks** and **Linear Search**
+lessons, interactive diagrams, a deterministic search walkthrough, answer-key
+practice, a five-language draft editor, the scripted Binary Search Lab, and
+optional local-voice playback. Browser-local learning memory is opt-in. It can
+record practice results and resume supported curated lessons without sending
+them to a provider. Clearing memory is separate from navigating away. The public
+editor drafts code without running it or sending it to the tutor.
+
+| Runtime | Remote tutor |
+| --- | --- |
+| Production or preview | Disabled in both tutor routes and the provider wrapper, even if an AI mode or key is present |
+| Local Next.js development with missing or invalid settings | Disabled |
+| Local Next.js development with explicit `PADHAI_DEPLOYMENT_MODE=local-ai` and a configured key | Available for eligible private testing |
+| Restricted AI pilot | Reserved for a later release |
+
+For local AI, set the server-only `PADHAI_DEPLOYMENT_MODE=local-ai` and
+`GEMINI_API_KEY` in your ignored local environment file, then run
+`npm run dev -- --hostname 127.0.0.1`. Keep that server on loopback. Do not
+expose it through a tunnel or public bind. The app rejects AI mode when Vercel
+environment markers are present and in all production builds. The Vitest
+environment opts into mocked local mode explicitly. A local `next start`
+still runs the public deterministic release. Browser requests cannot select a
+deployment mode. Set no Gemini key in Vercel Production or Preview.
+
+The legacy tutor endpoint remains local-only for compatibility with its test
+and legacy UI consumers. It has a bounded streamed body and local concurrency
+guards. The active scripted Binary Search Lab uses pre-authored frames and does
+not require that endpoint. Local server quotas and session state are
+process-local. Public AI remains gated until eligibility, privacy, server-issued
+ownership, shared quotas and cross-instance acceptance are complete.
+
+### Release checklist
+
+Confirm GitHub CI and Vercel preview for the exact reviewed commit. Check the
+Vercel repository connection and Production Branch before pushing or merging:
+a branch push can create a Preview, and a merge to the Production Branch can
+deploy automatically. Remove Gemini credentials from Preview and Production.
+Use a regular merge commit so all phase commits remain in history. Record the
+last **verified public-safe** production deployment ID for rollback. Do not
+promote or roll back to a build that can still call Gemini. If no eligible safe
+rollback exists, publish a corrected public-safe build or disable public access
+until one is ready. Vercel rollback uses the target deployment’s old settings.
+
 ## Key Features
 
 - **Coding Tutor.** Ask a programming question, paste a complete problem, or share multiline code. PadhAI offers explanations, debugging guidance, and progressive hints in the learner’s language.
