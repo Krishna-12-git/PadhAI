@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkerReply } from "@/lib/local-tutor/contract";
 
@@ -75,4 +75,42 @@ it("explains unsupported hardware without launching a worker", async () => {
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("WebGPU"));
   expect(screen.queryByRole("button", { name: "Load on-device tutor" })).toBeNull();
   expect(runtime.create).not.toHaveBeenCalled();
+});
+
+it("retains the draft after an initialization failure and starts a fresh worker on retry", async () => {
+  render(<ConversationTutor />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Explain magnetic induction." } });
+  fireEvent.click(await screen.findByRole("button", { name: "Load on-device tutor" }));
+  act(() => runtime.deliver?.({ type: "progress", percent: 100 }));
+  expect(screen.getByRole("status")).toHaveTextContent("100%");
+  act(() => runtime.deliver?.({ type: "error", message: "Model session failed." }));
+  expect(screen.getByRole("status")).toHaveTextContent("Model session failed.");
+  expect(screen.getByRole("textbox")).toHaveValue("Explain magnetic induction.");
+  expect(runtime.dispose).toHaveBeenCalledOnce();
+  const send = await start();
+  expect(send).toBeEnabled();
+  expect(runtime.create).toHaveBeenCalledTimes(2);
+});
+
+it("stores a reply in its originating chat and supplies context only for that chat", async () => {
+  render(<ConversationTutor />);
+  const send = await start();
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "Why does metal feel colder than wood?" } });
+  fireEvent.click(send);
+  const request = runtime.send.mock.lastCall?.[0];
+  fireEvent.click(screen.getByRole("button", { name: "New Chat" }));
+  act(() => runtime.deliver?.({ type: "result", id: request.id, reply: { prose: "Consider heat transfer." } }));
+  expect(screen.queryByText("Consider heat transfer.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Why does metal feel colder than wood?" }));
+  expect(screen.getByText("Consider heat transfer.")).toBeVisible();
+  fireEvent.change(input, { target: { value: "What if both are warm?" } });
+  fireEvent.click(send);
+  expect(runtime.send).toHaveBeenLastCalledWith(expect.objectContaining({
+    question: "What if both are warm?",
+    history: [
+      { role: "user", content: "Why does metal feel colder than wood?" },
+      { role: "assistant", content: "Consider heat transfer.", solution: false },
+    ],
+  }));
 });

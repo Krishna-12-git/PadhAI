@@ -5,7 +5,7 @@ const send = (reply: WorkerReply) => self.postMessage(reply);
 
 function loadError(error: unknown) {
   const detail = error instanceof Error ? error.message : "";
-  if (/quota|out of memory|allocation failed/i.test(detail)) {
+  if (/quota|out of memory|allocation failed|std::bad_alloc/i.test(detail)) {
     return "The browser ran out of storage or memory while loading the model.";
   }
   if (/fetch|network|stream|http|download/i.test(detail)) {
@@ -35,6 +35,10 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
         revision: MODEL_REVISION,
         device: "webgpu",
         dtype: "q4f16",
+        // The pinned monolithic graph reproducibly failed allocation during
+        // default ORT Web session creation. Disabling optimization let the
+        // same graph and adapter initialize and run.
+        session_options: { graphOptimizationLevel: "disabled" },
         progress_callback: (event) => {
           if (event.status === "progress" && event.file.endsWith(".onnx")) {
             send({ type: "progress", percent: Math.floor(event.progress) });
