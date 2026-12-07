@@ -471,7 +471,7 @@ export function ChallengeStage({
           {runCompleted ? (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
-                Run complete! Ready to watch Binary Search execute step-by-step.
+                Run complete! Ready to explore the scripted Binary Search walkthrough.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
@@ -479,7 +479,7 @@ export function ChallengeStage({
                   onClick={onOpenExecutionLab}
                   className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-semibold text-[var(--cta-text)] transition-transform hover:-translate-y-0.5"
                 >
-                  Open Execution Lab →
+                  Open Binary Search Lab →
                 </button>
                 <button
                   type="button"

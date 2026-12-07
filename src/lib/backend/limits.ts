@@ -1,3 +1,4 @@
+import type { CodingTutorContext } from "./coding-tutor-context";
 import type {
   HintNumber,
   TutorHistoryTurn,
@@ -30,6 +31,7 @@ export interface ServerSessionState {
   solutionRevealed: boolean;
   history: TutorHistoryTurn[];
   updatedAt: number;
+  codingTutor?: CodingTutorContext;
 }
 
 const rateLimitStore = new Map<string, RateEntry>();
@@ -58,6 +60,14 @@ function recordEvictedSessionId(sessionId: string): void {
   evictedSessionIds.add(sessionId);
 }
 
+function hasSessionProgress(session: ServerSessionState): boolean {
+  return session.codingTutor !== undefined || session.learnerTurns > 0 || session.runCompleted;
+}
+
+function sessionKey(id: string, scope: "legacy" | "coding"): string {
+  return `${scope}:${id}`;
+}
+
 /**
  * Evicts sessions only when capacity is exceeded, strictly protecting active
  * incomplete learner sessions before falling back cleanly:
@@ -70,7 +80,7 @@ function evictSessionIfFull(): void {
   }
 
   for (const [id, entry] of sessionStore.entries()) {
-    if (entry.learnerTurns === 0 && !entry.runCompleted) {
+    if (!hasSessionProgress(entry)) {
       sessionStore.delete(id);
       if (sessionStore.size < MAX_SESSION_ENTRIES) return;
     }
@@ -89,7 +99,7 @@ function evictSessionIfFull(): void {
     if (oldestKey === undefined) break;
     const entry = sessionStore.get(oldestKey);
     sessionStore.delete(oldestKey);
-    if (entry && (entry.learnerTurns > 0 || entry.runCompleted)) {
+    if (entry && hasSessionProgress(entry)) {
       recordEvictedSessionId(oldestKey);
     }
   }
@@ -200,7 +210,8 @@ export function extractClientKey(request: Request, sessionId?: string): string {
  */
 export function getOrCreateServerSession(
   sessionId: string | undefined,
-  now = Date.now()
+  now = Date.now(),
+  scope: "legacy" | "coding" = "legacy"
 ): { session: ServerSessionState; ephemeral: boolean; evicted: boolean } {
   if (
     now < lastSessionSweepAt ||
@@ -211,7 +222,7 @@ export function getOrCreateServerSession(
     for (const [id, entry] of sessionStore.entries()) {
       if (now - entry.updatedAt > SESSION_TTL_MS) {
         sessionStore.delete(id);
-        if (entry.learnerTurns > 0 || entry.runCompleted) {
+        if (hasSessionProgress(entry)) {
           recordEvictedSessionId(id);
         }
       }
@@ -235,22 +246,23 @@ export function getOrCreateServerSession(
     };
   }
 
-  const existing = sessionStore.get(sessionId);
+  const key = sessionKey(sessionId, scope);
+  const existing = sessionStore.get(key);
   if (existing) {
     if (now - existing.updatedAt <= SESSION_TTL_MS) {
       existing.updatedAt = now;
       // Refresh LRU insertion order.
-      sessionStore.delete(sessionId);
-      sessionStore.set(sessionId, existing);
+      sessionStore.delete(key);
+      sessionStore.set(key, existing);
       return { session: existing, ephemeral: false, evicted: false };
     }
-    sessionStore.delete(sessionId);
-    if (existing.learnerTurns > 0 || existing.runCompleted) {
-      recordEvictedSessionId(sessionId);
+    sessionStore.delete(key);
+    if (hasSessionProgress(existing)) {
+      recordEvictedSessionId(key);
     }
   }
 
-  if (evictedSessionIds.has(sessionId)) {
+  if (evictedSessionIds.has(key)) {
     return {
       ephemeral: true,
       evicted: true,
@@ -279,15 +291,32 @@ export function getOrCreateServerSession(
     history: [],
     updatedAt: now,
   };
-  sessionStore.set(sessionId, created);
+  sessionStore.set(key, created);
   return { session: created, ephemeral: false, evicted: false };
 }
 
-export function resetServerSession(sessionId: string | undefined): void {
+export function resetServerSession(
+  sessionId: string | undefined,
+  scope: "legacy" | "coding" = "legacy"
+): void {
   if (sessionId) {
-    sessionStore.delete(sessionId);
-    evictedSessionIds.delete(sessionId);
+    const key = sessionKey(sessionId, scope);
+    sessionStore.delete(key);
+    evictedSessionIds.delete(key);
   }
+}
+
+export function commitCodingTutorContext(
+  session: ServerSessionState,
+  context: CodingTutorContext
+): boolean {
+  const key = sessionKey(session.id, "coding");
+  if (sessionStore.get(key) !== session) return false;
+  session.codingTutor = context;
+  session.updatedAt = Date.now();
+  sessionStore.delete(key);
+  sessionStore.set(key, session);
+  return true;
 }
 
 export function commitSessionTurn(
@@ -332,8 +361,9 @@ export function commitSessionTurn(
   ].slice(-6);
 
   if (!ephemeral) {
-    sessionStore.delete(session.id);
-    sessionStore.set(session.id, session);
+    const key = sessionKey(session.id, "legacy");
+    sessionStore.delete(key);
+    sessionStore.set(key, session);
   }
 }
 
@@ -352,8 +382,9 @@ export function markSessionSolutionRevealed(
   session.updatedAt = now;
 
   if (!ephemeral) {
-    sessionStore.delete(session.id);
-    sessionStore.set(session.id, session);
+    const key = sessionKey(session.id, "legacy");
+    sessionStore.delete(key);
+    sessionStore.set(key, session);
   }
 
   return {
@@ -455,4 +486,8 @@ export function runPreEvaluationGuards(
   }
 
   return null;
+}
+
+export function isCurrentLegacySession(session: ServerSessionState): boolean {
+  return sessionStore.get(sessionKey(session.id, "legacy")) === session;
 }

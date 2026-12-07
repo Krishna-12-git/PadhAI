@@ -1,0 +1,241 @@
+# PadhAI development roadmap
+
+Use one of these statuses for each item: Completed and verified, Implemented but awaiting functional verification, In progress, Deferred with explicit blocker, Planned, or Production acceptance pending.
+
+Update this tracker at every checkpoint. Record the commit, evidence, known limits,
+dependencies, and acceptance criteria. Interfaces, fixtures, and mocks count as
+implementation evidence. Functional acceptance requires the real integration.
+
+## Checkpoints
+
+| Commit | Scope | Status and evidence |
+| --- | --- | --- |
+| `cd9222a` | v2 tutor and conversational workspace | Completed and verified. Discussion, bounded context, and explicit Get Solution have automated regression coverage. Semantic spoiler prevention and language consistency remain open. |
+| `d986243` | Coding workspace | Completed and verified. Editor drafts, language loading and code-context isolation have regression coverage. |
+| `07b0d90` | Secure execution integration | Implemented but awaiting functional verification. Mocked execution and unconfigured-worker behavior were verified. No genuine execution acceptance. |
+| `50fbc89` | Educational visualization engine | Completed and verified for the checkpoint scope. 170 tests, 92.37% line coverage, desktop/tablet/mobile fixtures, and targeted live Gemini examples. Owner verified the default build. Model omissions, language drift, unsolicited code and semantic spoiler risks remain open. |
+| `e9384cb` | Phase 10 and 10A learning memory | Completed and verified for the checkpoint scope. 243 tests, 93.23% line coverage, owner-verified Turbopack build. |
+| `cfa09ef` | Phase 9 active learning | Completed and verified for the checkpoint scope. 210 tests, 92.63% line coverage and owner-verified Turbopack build. |
+| `36f7bea` | Phase 6 voice input | Implemented but awaiting functional verification. 181 tests, 92.33% line coverage, and mocked speech verified in desktop, tablet and mobile browser viewports. |
+
+## Voice input acceptance
+
+**Implemented but awaiting functional verification.** Composer tests cover editable
+results, draft preservation, explicit submission, errors, cancellation, limits and
+conversation isolation. Browser fixtures covered keyboard activation, both themes,
+permission denial, unsupported capability, and responsive layout. Native browser
+recognition started with generated English, Hindi, and mixed-language audio tracks
+but returned `network` on all three. The physical microphone was never accessed.
+Accept after one supported browser session confirms actual dictation in English
+and Hindi and documents mixed-language results. Broader browser, physical-device,
+and screen-reader checks remain part of production acceptance.
+
+The one-off Webpack build passed. The sandboxed default Turbopack build could
+not bind a worker port (`Operation not permitted (os error 1)`). Both dependency
+audits reported zero vulnerabilities. There are no new dependencies. Webpack
+workspace JavaScript grew by 2,070 gzipped bytes against the Phase 4 checkpoint.
+
+## Educational dry runs
+
+**Completed and verified for the implementation checkpoint.** Phase 7 is
+recorded at `24b700f` on `feature/padhai-v2-educational-tracing`.
+It replaces real execution and native debugging with bounded educational
+walkthroughs. The suite passed all 181 tests with 92.35% line coverage. Browser
+fixtures covered desktop, tablet, and mobile viewports, and two final Gemini
+smoke requests returned guided and worked walkthroughs tied to the correct
+source snapshots. The default build hit the sandbox port restriction and the
+one-off Webpack build passed. Provider omissions and model-authored semantics
+remain limits. Public hosting must add zero infrastructure cost. Genuine speech,
+physical device and screen-reader verification remain separate acceptance items.
+
+## Archived for future reconsideration
+
+The owner removed compiler execution, execution-based manual and predefined test
+cases, native tracing, live runtime breakpoints, and commercial or self-hosted
+worker infrastructure from the current release. These items are not completed.
+The private Judge0 implementation remains in Git history at `07b0d90` and in
+the approved baseline `36f7bea`. No worker passed genuine functional verification.
+
+If the owner reopens this scope, acceptance still requires authenticated isolated
+execution across C, C++, Java, Python, and JavaScript, blocked network access,
+CPU, memory, process, file, output, and timeout enforcement, real stdin and error
+coverage, and opt-in diagnostic sharing. Native tracing would also require
+language-specific line, variable, call-stack, data-structure and breakpoint
+support with clear provenance. Recheck zero-cost availability, deployment, and
+runtime restrictions before starting.
+
+## Adaptive learning
+
+**Completed and verified for the implementation checkpoint.** Phase 8 is
+recorded at `2418b44` on `feature/padhai-v2-adaptive-learning`.
+It adds bounded in-memory topic evidence, revisable misconception observations,
+explicit session preferences, optional follow-ups and deterministic linear-search
+walkthroughs. All 196 tests passed with 92.52% line coverage. Browser fixtures
+covered both themes at desktop, tablet and mobile widths. The one-off Webpack
+build passed after the default build hit the sandbox port restriction.
+Live Gemini sampling covered beginner, repeated confusion, correction,
+intermediate and advanced turns. Gemini sometimes reused analogies after the
+server suggested a different method or drifted from the learner's latest
+language. Quote checks establish where evidence came from, while interpretation
+and teaching quality remain production acceptance items.
+
+## Active learning and assessments
+
+**Completed and verified for the implementation checkpoint.** Phase 9 is
+recorded at `cfa09ef` on `feature/padhai-v2-active-learning`.
+Optional practice includes single choice, multiple selection, true/false,
+short reasoning, code reading, output prediction and eligible static diagrams.
+One server-owned assessment is active per session. Objective answers are graded
+locally. Open reasoning has labeled AI-assisted feedback. All 210 tests passed
+with 92.63% line and 83.40% branch coverage. Mocked browser fixtures checked
+desktop, tablet and mobile widths in both themes. Live smoke tests passed an
+incorrect-to-correct FIFO retry, a multiple-select code-reading question, and
+a Hindi reasoning question and evaluation. Earlier tests found a near-duplicate
+retry, imprecise printer completion wording and Hindi script drift.
+Generated question meaning, rubric correctness, alternate reasoning, semantic
+spoilers, language consistency and broader assessment sampling remain acceptance
+items. Default Turbopack hit the sandbox port-binding restriction and the
+one-off Webpack build passed. No paid services or dependencies were added.
+
+Continue evaluating question diversity, format coverage, difficulty adaptation,
+answer-key semantic validation and open-ended feedback across future subjects.
+
+## Personalized learning memory and revision
+
+**Completed and verified for the implementation checkpoint.** Phase 10 was
+recorded at `e9384cb` on `feature/padhai-v2-learning-memory`. Browser-local opt-in,
+bounded v2 records, local revision dates, explicit resume, topic deletion,
+observation removal, export and an independent reset are implemented. A bounded
+single-topic context goes to Gemini only on explicit resume submission. Web
+Locks serialize localStorage writes across tabs; browsers without secure-context
+Web Locks continue with session-only tutoring. Deterministic tests exercise
+migration, corruption, quota failure, concurrent updates, deduplication,
+late writes and revision date boundaries.
+
+Verification recorded 220 passing tests and coverage of 91.63% lines, 88.22%
+statements, 82.25% branches and 83.83% functions. Lint, typecheck, diff checks,
+both dependency audits and the one-off Webpack production build passed. Default
+Turbopack failed in the sandbox while binding its PostCSS worker port with
+`Operation not permitted (os error 1)`. Browser fixtures passed at 1440, 820
+and 390 pixels in both themes, including reload/resume, cross-tab pause,
+export, explicit review and deletion. A live Gemini FIFO exercise was graded
+locally, remained in memory after reload, and informed a Hindi follow-up that
+targeted the saved misconception. An earlier live output used underscored
+labels, which now have regression coverage. A prose-only practice response
+also occurred before a structured retry. Neither example establishes general
+teaching or answer-key quality.
+
+**Completed and verified for the Phase 10A hardening checkpoint.** These changes were included in `e9384cb`. The final suite
+passed 243 tests with 93.23% line, 90.14% statement, 83.96% branch and 89.33%
+function coverage. The new tests cover consent changes during requests,
+deleted records, failed locks and writes, corrupted records, storage and
+context bounds, revision edges, export, and malformed or injected memory at
+the API boundary. Consent is checked under Web Locks before dispatch. Missing
+or rejected locks fall back to ordinary tutoring, and old responses cannot
+recreate deleted records. Restricting future sharing cannot retract provider
+requests already transmitted. Targeted Chromium browser fixtures verified
+native-lock resume, edited drafts, unavailable locks, and rejected locks.
+Lint, typecheck, diff checks, both audits, and the Webpack production build
+passed. Default Turbopack again hit the sandbox port restriction. Phase 10A
+used the synthetic provider fixture. The prior live Gemini result stands as
+Phase 10 evidence.
+
+**Production acceptance pending.** Review memory privacy and security, shared
+browser profiles, storage durability and behavior across browser engines and
+physical devices. Validate revision effectiveness over time and sample
+personalized teaching quality and answer-key accuracy. Continue reviewing
+cross-device synchronization feasibility, only with explicit consent and a
+viable zero-additional-cost architecture.
+
+## Natural multilingual interaction
+
+**Completed and verified for the implementation checkpoint.** Phase 11 is
+uncommitted on `feature/padhai-v2-natural-interaction` from `e9384cb`.
+Explicit reply preferences distinguish English, Hindi in Devanagari, Romanized
+Hindi, and Hinglish. New explicit choices override the active session preference.
+Opted-in resume can apply a saved Hindi script choice. Browser playback uses
+matching voices marked local, visible tutor prose, and an explicit gesture.
+Speech and dictation interrupt each other. No audio storage, paid services,
+or extra language-detection or speech-generation requests were added.
+
+Verification covered 262 tests, 93.40% lines, 90.07% statements, 84.13% branches,
+and 89.44% functions. Lint, typecheck, diff checks, both audits, and the Webpack
+production build passed. Default Turbopack hit the sandbox PostCSS worker port
+restriction. Chromium fixtures covered 1440, 820, and 390 pixels in both themes.
+The native browser reported local English and Hindi voices and completed native
+English synthesis events in the workspace. Audio quality was not heard and
+Phase 11 did not activate the microphone. Previous native recognition attempts
+remain recorded above.
+
+**Production acceptance pending.** Verify audible English, Hindi, and Hinglish
+quality, genuine multilingual recognition, physical-device and screen-reader
+usability, and cross-browser behavior. Live Gemini sampling followed explicit
+script switches in prose and a Romanized Hindi resume, but some generated
+captions stayed English, one explicit diagram was omitted, one Hindi assessment
+request failed upstream, and a repeated explanation changed the example while
+retaining an analogy. A final Devanagari reasoning question and its AI-assisted
+feedback both passed after the language request parser was corrected. Continue sampling educational walkthrough consistency,
+technical accuracy, language adherence, answer-key semantics, and spoilers.
+
+**Planned.** Evaluate real-time voice interaction, interruption handling, local
+model options, privacy and quota constraints separately before any rollout.
+
+## Tutor and visualization quality
+
+**Planned.** Improve explicit diagram delivery, English/Hindi/Hinglish adherence,
+and unsolicited code or full-answer leakage. Strengthen diagram spoiler controls,
+review recursion and dynamic programming semantics, and cover Phase 4 failure paths
+and uncovered branches. Accept with targeted engine tests, guided and worked
+playback regressions, and small live-provider evaluations.
+
+## Public deterministic release
+
+**Implemented and awaiting deployment acceptance.** Phase 12B is on
+`feature/padhai-v2-public-release`, based on `bba07ce`. Production and
+preview deny both tutor endpoints and the provider wrapper. The public
+Learning Lab offers curated Stacks and Linear Search lessons, deterministic
+objective practice and walkthroughs, browser-local memory, the five-language
+editor, optional local speech playback, and the scripted Binary Search Lab.
+The legacy tutor remains restricted to explicitly enabled local development.
+No external storage, provider change, or deployment was provisioned. Local
+verification passed 274 tests, lint, typecheck, both audits and a one-off
+Webpack build. The default Turbopack build hit the sandbox PostCSS port
+restriction. Production loopback returned 403 from both tutor endpoints
+even with a synthetic key and AI opt-in. The local-development fixture
+returned successful legacy and v2 responses. Chromium verified keyboard
+entry, local practice, saved-lesson resume, the editor, the scripted Lab,
+and reflow at desktop, tablet, and mobile widths in both themes.
+
+**Blocked for public AI.** Confirm audience and regional eligibility, data
+retention, provider project limits, and an effective hard budget before an
+approved pilot. Implement server-issued owner-bound session handles and use
+one shared atomic store to acquire a generation lease, record an idempotency
+key, reserve project and learner capacity, compare-and-set session revision,
+and release the lease. Keep session TTLs and byte caps. Use controlled failure
+when the store or budget is unavailable and keep curated learning available.
+Test alternating instances, duplicate jobs, resets during requests, lease
+expiry, failover, and exhausted quotas. Consider Upstash Redis’s recurring
+free tier (one database, 250 MB, 10 GB and 500k commands per month) without a
+payment method. Set app limits below the free allowances and verify exhaustion
+rather than treating a budget alert as a hard stop. Provider project budgets
+and multi-instance reliability remain unimplemented.
+
+## Production hardening
+
+**Production acceptance pending.** Centralize sessions and rate limits, verify
+multi-instance consistency and concurrency, review security and privacy, measure
+bundle and runtime performance, and verify accessibility across browsers and on
+physical devices and screen readers where feasible. Accept following full
+integration and regression tests and documented operational readiness, deployment,
+monitoring and rollback procedures. Verify voice fallback compatibility and genuine
+recognition. Confirm AI provider eligibility, public-access region and age
+restrictions, privacy terms, and free-tier quotas before public tutor launch.
+The project must add zero infrastructure expenditure.
+
+## Product direction
+
+**Planned.** Grow PadhAI into a general learning platform for mathematics, science,
+and other subjects. Define subject-specific teaching goals and validation before
+expansion. Real-time voice conversation, authentication, and payments remain future
+evaluations. Mathematics, physics, and chemistry need subject-specific
+learning goals and validation.

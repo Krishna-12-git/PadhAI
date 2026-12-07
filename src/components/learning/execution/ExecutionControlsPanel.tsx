@@ -82,7 +82,7 @@ export const ExecutionControlsPanel = memo(function ExecutionControlsPanel({
       <article className="editorial-card rounded-3xl p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Live Variable Frame
+            Illustrated Variables
           </h2>
           <span className="font-mono text-[11px] text-[var(--text-muted)]">
             O(log n) time · O(1) space
@@ -188,7 +188,7 @@ export const ExecutionControlsPanel = memo(function ExecutionControlsPanel({
         <div className="mt-4 space-y-2">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <label htmlFor="execution-timeline" className="font-medium">
-              Execution Timeline
+              Walkthrough Timeline
             </label>
             <span className="font-mono">
               Frame {stepIndex + 1} of {totalSteps}

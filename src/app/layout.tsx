@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import {
-  APP_DESCRIPTION,
   APP_NAME,
   APP_TAGLINE,
 } from "@/lib/shared/constants";
 import "./globals.css";
+
+const publicDescription = "Learn coding through curated lessons, interactive diagrams, and practice.";
 
 export const metadata: Metadata = {
   title: {
     default: `${APP_NAME} — ${APP_TAGLINE}`,
     template: `%s | ${APP_NAME}`,
   },
-  description: APP_DESCRIPTION,
+  description: publicDescription,
   applicationName: APP_NAME,
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
@@ -20,15 +21,15 @@ export const metadata: Metadata = {
     apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
   },
   openGraph: {
-    title: `${APP_NAME} — Adaptive AI Tutor`,
-    description: APP_DESCRIPTION,
+    title: `${APP_NAME} — Learning Lab`,
+    description: publicDescription,
     siteName: APP_NAME,
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: `${APP_NAME} — Adaptive AI Tutor`,
-    description: APP_DESCRIPTION,
+    title: `${APP_NAME} — Learning Lab`,
+    description: publicDescription,
   },
 };
 

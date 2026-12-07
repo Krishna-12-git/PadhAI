@@ -20,7 +20,8 @@ import {
 } from "@/lib/shared/execution-frames";
 
 interface ExecutionLabStageProps {
-  onContinueToReflection: () => void;
+  backLabel?: string;
+  onContinueToReflection?: () => void;
   onBackToGuidance: () => void;
 }
 
@@ -56,6 +57,7 @@ function getServerLanguageSnapshot(): ExecutionLanguageId {
 }
 
 export function ExecutionLabStage({
+  backLabel,
   onContinueToReflection,
   onBackToGuidance,
 }: ExecutionLabStageProps) {
@@ -169,11 +171,14 @@ export function ExecutionLabStage({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[var(--accent-lavender-strong)]">
-            Stage 4 · Interactive Execution Lab
+            {onContinueToReflection ? "Stage 4 · Scripted Binary Search Lab" : "Scripted Binary Search Lab"}
           </p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
-            Watch Binary Search execute.
+            Explore Binary Search step by step.
           </h1>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+              Follow a scripted trace of the practice problem. The lab does not run submitted code.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -182,15 +187,15 @@ export function ExecutionLabStage({
             onClick={onBackToGuidance}
             className="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lavender)]"
           >
-            ← Back to Guidance
+            ← {backLabel ?? (onContinueToReflection ? "Back to Guidance" : "Back to Conversation")}
           </button>
-          <button
+          {onContinueToReflection && <button
             type="button"
             onClick={onContinueToReflection}
             className="inline-flex min-h-10 cursor-pointer items-center rounded-full bg-[var(--cta-bg)] px-5 py-2 text-xs font-semibold text-[var(--cta-text)] transition-transform hover:-translate-y-0.5"
           >
             Continue to Reflection →
-          </button>
+          </button>}
         </div>
       </div>
 

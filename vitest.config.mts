@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    env: { PADHAI_DEPLOYMENT_MODE: "local-ai" },
     setupFiles: ["./src/test/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
     clearMocks: true,

@@ -1,4 +1,5 @@
-import { GoogleGenAI } from "@google/genai";
+import { localTutorEnabled } from "./deployment-mode";
+import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import type { HintNumber, TutorHistoryTurn, TutorResponse } from "@/types/api";
 import { BINARY_SEARCH_SYSTEM_INSTRUCTION } from "./binary-search-problem";
 import { getServerEnv } from "./env";
@@ -195,67 +196,16 @@ export async function evaluateBinarySearchAttempt(params: {
   priorHintsUsed: HintNumber;
   clarificationUsed: boolean;
   history?: TutorHistoryTurn[];
+  signal?: AbortSignal;
 }): Promise<EvaluationResult> {
-  const {
-    geminiApiKey,
-    geminiModel,
-    geminiTimeoutMs,
-    isGeminiConfigured,
-  } = getServerEnv();
-
-  if (!isGeminiConfigured) {
-    throw new GeminiNotConfiguredError();
-  }
-
-  const ai = getGeminiClient(geminiApiKey);
-  const prompt = buildEvaluationPrompt({
-    message: params.message,
-    currentTurn: params.currentTurn,
-    priorHintsUsed: params.priorHintsUsed,
-    clarificationUsed: params.clarificationUsed,
-    history: params.history ?? [],
-  });
-
-  let rawText: string | undefined;
-  let lastClassifiedError: GeminiUpstreamError | undefined;
-  const evaluationStartedAt = Date.now();
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const response = await ai.models.generateContent({
-        model: geminiModel,
-        contents: prompt,
-        config: {
-          systemInstruction: BINARY_SEARCH_SYSTEM_INSTRUCTION,
-          responseMimeType: "application/json",
-          responseSchema: GEMINI_TUTOR_RESPONSE_SCHEMA,
-          temperature: 0.35,
-          maxOutputTokens: 1024,
-          abortSignal: AbortSignal.timeout(geminiTimeoutMs),
-        },
-      });
-      rawText = response.text;
-      lastClassifiedError = undefined;
-      break;
-    } catch (error) {
-      lastClassifiedError = classifyGeminiError(error, geminiApiKey);
-      const elapsedMs = Date.now() - evaluationStartedAt;
-      const isRetryable =
-        lastClassifiedError.kind === "network_error" ||
-        lastClassifiedError.kind === "provider_failure";
-      if (!isRetryable || attempt > 0 || elapsedMs >= geminiTimeoutMs * 0.75) {
-        break;
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS)
-      );
-    }
-  }
-
-  if (lastClassifiedError !== undefined) {
-    throw lastClassifiedError;
-  }
-
+  const { rawText, geminiApiKey } = await generateTutorContent(
+    buildEvaluationPrompt({ ...params, history: params.history ?? [] }),
+    {
+      systemInstruction: BINARY_SEARCH_SYSTEM_INSTRUCTION,
+      responseSchema: GEMINI_TUTOR_RESPONSE_SCHEMA,
+      maxOutputTokens: 1024,
+    }, params.signal
+  );
   const parsed = parseModelTutorResponse(rawText);
   if (!parsed) {
     return {
@@ -278,4 +228,68 @@ export async function evaluateBinarySearchAttempt(params: {
     }),
     isFallback: false,
   };
+}
+
+export async function generateTutorContent(
+  prompt: string,
+  config: Pick<GenerateContentConfig,
+    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens">,
+  signal?: AbortSignal
+) {
+  const {
+    geminiApiKey,
+    geminiModel,
+    geminiTimeoutMs,
+    isGeminiConfigured,
+  } = getServerEnv();
+
+  if (!localTutorEnabled() || !isGeminiConfigured) {
+    throw new GeminiNotConfiguredError();
+  }
+
+  const ai = getGeminiClient(geminiApiKey);
+  let rawText: string | undefined;
+  let finishReason: string | undefined;
+  let lastClassifiedError: GeminiUpstreamError | undefined;
+  const evaluationStartedAt = Date.now();
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(geminiTimeoutMs);
+      const response = await ai.models.generateContent({
+        model: geminiModel,
+        contents: prompt,
+        config: {
+          ...config,
+          responseMimeType: "application/json",
+          temperature: 0.35,
+          abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        },
+      });
+      rawText = response.text;
+      finishReason = response.candidates?.[0]?.finishReason;
+      lastClassifiedError = undefined;
+      break;
+    } catch (error) {
+      signal?.throwIfAborted();
+      lastClassifiedError = classifyGeminiError(error, geminiApiKey);
+      const elapsedMs = Date.now() - evaluationStartedAt;
+      const isRetryable =
+        lastClassifiedError.kind === "network_error" ||
+        lastClassifiedError.kind === "provider_failure";
+      if (!isRetryable || attempt > 0 || elapsedMs >= geminiTimeoutMs * 0.75) {
+        break;
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS)
+      );
+    }
+  }
+
+  if (lastClassifiedError !== undefined) {
+    throw lastClassifiedError;
+  }
+
+  return { rawText, finishReason, geminiApiKey };
 }

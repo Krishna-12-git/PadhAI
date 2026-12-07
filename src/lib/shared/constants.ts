@@ -13,6 +13,7 @@ export const APP_ROUTES = {
 export const API_ROUTES = {
   health: "/api/health",
   tutor: "/api/tutor",
+  codingTutor: "/api/tutor/v2",
 } as const;
 
 export const MAX_TURNS = 3;

@@ -257,16 +257,16 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     await user.click(screen.getByRole("button", { name: "Submit Answer" }));
     expect(
       await screen.findByText(
-        "Run complete! Ready to watch Binary Search execute step-by-step."
+        "Run complete! Ready to explore the scripted Binary Search walkthrough."
       )
     ).toBeInTheDocument();
     expect(screen.getByText("Submission locked")).toBeInTheDocument();
     expect(screen.getByLabelText("Your Binary Search Reasoning")).toBeDisabled();
 
-    // Open Execution Lab (dynamically loaded stage)
-    await user.click(screen.getByRole("button", { name: /Open Execution Lab/i }));
+    // Open Binary Search Lab (dynamically loaded stage)
+    await user.click(screen.getByRole("button", { name: /Open Binary Search Lab/i }));
     expect(
-      await screen.findByRole("heading", { name: "Watch Binary Search execute." })
+      await screen.findByRole("heading", { name: "Explore Binary Search step by step." })
     ).toBeInTheDocument();
 
     // Advance 3 steps (to Step 4 / index 3 where mid = 4 is computed)
@@ -305,7 +305,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     expect(fastBtn).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "First step" }));
     expect(screen.getByText("Step 1 / 16")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Execution Timeline"), {
+    fireEvent.change(screen.getByLabelText("Walkthrough Timeline"), {
       target: { value: "15" },
     });
     expect(screen.getByText("Frame 16 of 16")).toBeInTheDocument();
@@ -380,7 +380,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
 
     // Immediately transitions to Execution Lab unlocked
     expect(
-      await screen.findByRole("heading", { name: "Watch Binary Search execute." })
+      await screen.findByRole("heading", { name: "Explore Binary Search step by step." })
     ).toBeInTheDocument();
 
     await user.click(
@@ -458,7 +458,7 @@ describe("PadhAI Frontend UI & Interactive Flow", () => {
     // Replay Execution button returns to Execution Lab
     await user.click(screen.getByRole("button", { name: "Replay Execution" }));
     expect(
-      await screen.findByRole("heading", { name: "Watch Binary Search execute." })
+      await screen.findByRole("heading", { name: "Explore Binary Search step by step." })
     ).toBeInTheDocument();
   });
 

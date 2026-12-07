@@ -1,3 +1,5 @@
+import { localTutorEnabled } from "@/lib/backend/deployment-mode";
+import { readBoundedJson } from "@/lib/backend/request-body";
 import {
   evaluateBinarySearchAttempt,
   GeminiNotConfiguredError,
@@ -5,6 +7,7 @@ import {
 } from "@/lib/backend/gemini";
 import {
   checkRateLimit,
+  isCurrentLegacySession,
   commitSessionTurn,
   extractClientKey,
   getOrCreateServerSession,
@@ -18,6 +21,10 @@ import {
 import { jsonError, jsonOk } from "@/lib/backend/response";
 import { TutorRequestSchema } from "@/lib/backend/schemas";
 import type { TutorResponse } from "@/types/api";
+
+const LEGACY_BODY_LIMIT = 64 * 1024;
+const pending = new WeakSet<ServerSessionState>();
+let concurrent = 0;
 
 export const dynamic = "force-dynamic";
 
@@ -44,9 +51,12 @@ function withSessionHeaders(
 }
 
 export async function POST(request: Request) {
+  if (!localTutorEnabled()) return jsonError("The remote tutor is unavailable in this release.", 403);
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    const body = await readBoundedJson(request, LEGACY_BODY_LIMIT);
+    if (!body) return jsonError("Request body exceeds 64 KiB.", 413);
+    rawBody = body.data;
   } catch {
     return jsonError("Invalid JSON request body.", 400);
   }
@@ -60,11 +70,6 @@ export async function POST(request: Request) {
   const { action = "submit", message, session_id, history } =
     parsedRequest.data;
 
-  if (action === "reset") {
-    resetServerSession(session_id);
-    return jsonOk({ ok: true, reset: true }, 200);
-  }
-
   const clientKey = extractClientKey(request, session_id);
   const rateLimit = checkRateLimit(clientKey);
   if (!rateLimit.allowed) {
@@ -76,6 +81,11 @@ export async function POST(request: Request) {
     return res;
   }
 
+  if (action === "reset") {
+    resetServerSession(session_id);
+    return jsonOk({ ok: true, reset: true }, 200);
+  }
+
   const { session, ephemeral, evicted } = getOrCreateServerSession(session_id);
 
   if (evicted) {
@@ -84,6 +94,8 @@ export async function POST(request: Request) {
       409
     );
   }
+
+  if (pending.has(session)) return jsonError("A tutor request is already in progress.", 409);
 
   // Rule 10: No submissions after Turn 3 or run completion.
   if (session.runCompleted || session.learnerTurns >= MAX_SESSION_TURNS) {
@@ -110,10 +122,13 @@ export async function POST(request: Request) {
     return withSessionHeaders(jsonOk(preGuardResponse, 200), session, false);
   }
 
+  if (concurrent >= 8) return jsonError("Legacy tutor is busy. Please retry shortly.", 503);
   const currentTurn = session.learnerTurns + 1;
   const effectiveHistory =
     session.history.length > 0 ? session.history : (history ?? []);
 
+  pending.add(session);
+  concurrent++;
   try {
     const { evaluation, isFallback } = await evaluateBinarySearchAttempt({
       message: message!.trim(),
@@ -121,11 +136,15 @@ export async function POST(request: Request) {
       priorHintsUsed: session.hintsUsed,
       clarificationUsed: session.clarificationUsed,
       history: effectiveHistory,
+      signal: request.signal,
     });
 
+    if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
+    if (!ephemeral && !isCurrentLegacySession(session)) return jsonError("The learning session changed. Try again.", 409);
     commitSessionTurn(session, ephemeral, message!.trim(), evaluation);
     return withSessionHeaders(jsonOk(evaluation, 200), session, isFallback);
   } catch (error) {
+    if (request.signal.aborted) return jsonError("Tutor request was cancelled.", 408);
     if (error instanceof GeminiNotConfiguredError) {
       return jsonError(
         "Tutor service is not configured. Set a valid GEMINI_API_KEY in .env.",
@@ -138,5 +157,8 @@ export async function POST(request: Request) {
     }
 
     return jsonError("Unexpected server error while evaluating reasoning.", 500);
+  } finally {
+    pending.delete(session);
+    concurrent--;
   }
 }

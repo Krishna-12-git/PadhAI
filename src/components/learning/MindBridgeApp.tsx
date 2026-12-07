@@ -34,7 +34,7 @@ const ExecutionLabStage = dynamic(
         aria-live="polite"
         className="mx-auto max-w-6xl px-5 py-16 text-center text-sm font-medium text-[var(--text-secondary)] sm:px-8"
       >
-        Loading interactive Execution Lab...
+        Loading the scripted Binary Search Lab...
       </div>
     ),
   }

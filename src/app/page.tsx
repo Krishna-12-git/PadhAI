@@ -1,5 +1,6 @@
-import { MindBridgeApp } from "@/components/learning/MindBridgeApp";
+import { localTutorEnabled } from "@/lib/backend/deployment-mode";
+import { CodingTutorApp } from "@/components/learning/CodingTutorApp";
 
 export default function HomePage() {
-  return <MindBridgeApp />;
+  return <CodingTutorApp localAI={localTutorEnabled()} />;
 }

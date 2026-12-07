@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { preferences, topicKey } from "@/lib/learning-memory/contract";
+import { finishReview, revisionTopics, type Memory } from "@/lib/learning-memory/model";
+import { browserMemory, subscribeMemory } from "@/lib/learning-memory/storage";
+
+const button = "min-h-11 rounded-full border border-[var(--border-strong)] px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-lavender-strong)] disabled:opacity-50";
+const label = "flex min-w-0 flex-wrap items-center gap-2 text-sm";
+const select = "max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] p-2";
+const outcome = { correct: "Correct", partial: "Partly correct", needs_practice: "Needs practice" };
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+interface Props {
+  publicMode?: boolean;
+  canResume?: (key: string) => boolean;
+  onClose: () => void;
+  onResume: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
+  resumeBlocked: boolean;
+}
+
+export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode = false, canResume }: Props) {
+  const [snapshot, setSnapshot] = useState(() => browserMemory.read());
+  const [status, setStatus] = useState("");
+  const [confirm, setConfirm] = useState<string>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { memory, issue, unavailable } = snapshot;
+  const topics = memory?.topics ?? [];
+  const [now, setNow] = useState(Date.now);
+  const due = revisionTopics(topics, now);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    const unsubscribe = subscribeMemory(() => {
+      setSnapshot(browserMemory.read());
+      setNow(Date.now());
+    });
+    const clock = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => {
+      unsubscribe();
+      window.clearInterval(clock);
+      if (element?.open) element.close();
+    };
+  }, []);
+
+  async function change(action: () => Promise<unknown>, success: string) {
+    try {
+      await action();
+      setConfirm(undefined);
+      setStatus(success);
+    } catch {
+      setStatus("The change could not be saved. Browser storage may be blocked or full.");
+    }
+  }
+
+  function editTopic(key: string, transform: (topic: Memory["topics"][number]) => Memory["topics"][number], invalidate = false) {
+    return browserMemory.update((current) => {
+      if (!current?.enabled || current.generation !== memory?.generation ||
+          !current.topics.some(({ label }) => topicKey(label) === key)) throw new Error("The saved topic changed.");
+      return {
+        ...current, generation: invalidate ? crypto.randomUUID() : current.generation,
+        topics: current.topics.map((topic) => topicKey(topic.label) === key ? transform(topic) : topic),
+      };
+    });
+  }
+
+  function exportMemory() {
+    const current = browserMemory.read().memory;
+    if (!current) return;
+    const { version, enabled, topics, preferences } = current;
+    const exported = { version, enabled, topics, preferences };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "padhai-learning-memory.json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    setStatus("Learning memory export requested.");
+  }
+
+  function updatePreference(key: keyof Memory["preferences"], value: string) {
+    return browserMemory.update((current) => {
+      if (!current?.enabled || current.generation !== memory?.generation) throw new Error("Memory settings changed.");
+      return { ...current, preferences: preferences.parse({ ...current.preferences, [key]: value || undefined }) };
+    });
+  }
+
+  return <dialog ref={dialog} aria-labelledby="memory-heading"
+    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-page)] p-4 text-[var(--text-primary)] shadow-xl backdrop:bg-black/50 sm:p-6">
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="memory-heading" className="text-2xl font-extrabold">Learning memory</h2>
+        <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">learning memory</span></button>
+      </header>
+      <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
+          () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
+        )}>{memory?.enabled ? "Disable learning memory" : "Enable learning memory"}</button>
+        {memory && <button type="button" className={button} onClick={exportMemory}>Export JSON</button>}
+        {(memory || issue) && <button type="button" className={button} onClick={() => setConfirm("clear")}>Clear all learning memory</button>}
+      </div>
+      <p role="status" className="break-words text-sm">
+        {status || (unavailable ? "Browser storage is unavailable. You can continue using the tutor."
+          : issue === "version" ? "This record was written by an unsupported version. Clear it only if you want to discard it."
+          : issue ? "Saved memory is unreadable. Clear it to start again."
+          : memory?.enabled ? "Memory is on." : "Memory is off. Disabling keeps saved data. Clearing removes it and turns memory off.")}
+      </p>
+      {confirm === "clear" && <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm">Permanently delete saved topics, outcomes and preferences from this browser?</p>
+        <button type="button" className={button} onClick={() => void change(browserMemory.clear, "Learning memory cleared and turned off.")}>Delete all saved data</button>
+        <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
+      </div>}
+
+      {memory?.enabled && !publicMode && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
+        <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
+        <label className={label}>Explanation depth
+          <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
+            <option value="">Let the tutor adapt</option><option value="simple">Simple</option><option value="advanced">Advanced</option>
+          </select>
+        </label>
+        <label className={label}>Explanation style
+          <select className={select} value={memory.preferences.style ?? ""} onChange={(event) => void change(() => updatePreference("style", event.target.value), "Preference saved.")}>
+            <option value="">Let the tutor adapt</option><option value="analogy">Analogies</option><option value="example">Examples</option><option value="socratic">Guiding questions</option><option value="concept">Direct explanations</option>
+          </select>
+        </label>
+        <label className={label}>Tutor language
+          <select className={select} value={memory.preferences.language ?? ""} onChange={(event) => void change(() => updatePreference("language", event.target.value), "Preference saved.")}>
+            <option value="">Match my message</option><option>English</option><option>Hindi</option><option>Hinglish</option>
+          </select>
+        </label>
+        {memory.preferences.language === "Hindi" && <label className={label}>Hindi writing script
+          <select className={select} value={memory.preferences.hindiScript ?? ""} onChange={(event) => void change(() => updatePreference("hindiScript", event.target.value), "Preference saved.")}>
+            <option value="">Devanagari by default</option><option value="Devanagari">Devanagari</option><option value="Latin">Romanized Hindi</option>
+          </select>
+        </label>}
+      </details>}
+
+      <section aria-labelledby="saved-topics">
+        <h3 id="saved-topics" className="font-bold">Continue learning</h3>
+        {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
+        {topics.length > 0 && <>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
+          {resumeBlocked && <p className="mt-1 text-sm">Finish the current request and send or clear any text or attached code before resuming.</p>}
+        </>}
+        {[...due, ...topics.filter((topic) => !due.includes(topic))].map((topic) => {
+          const key = topicKey(topic.label);
+          return <details key={key} className="mt-2 min-w-0 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+            <summary className="cursor-pointer break-words font-semibold" dir="auto">{topic.label} <span className="text-sm font-normal">{due.includes(topic) ? "· Review due" : ""}</span></summary>
+            <p className="text-sm text-[var(--text-secondary)]">Last activity {date.format(topic.activeAt)}{topic.reviewedAt !== undefined && ` · ${topic.reviewSource === "practice" ? "Practiced" : "Marked reviewed"} ${date.format(topic.reviewedAt)}`}{topic.dueAt !== undefined && ` · Next review ${date.format(topic.dueAt)}`}</p>
+            <div className="space-y-1 break-words text-sm" dir="auto">
+              {topic.objective && <p>Suggested objective · {topic.objective}</p>}
+              {topic.demonstrated && <p>Tutor observation · {topic.demonstrated}</p>}
+              {topic.revisit && <p>Suggested revision · {topic.revisit}</p>}
+              {topic.misconceptions.map((item) => <p key={item.concept}>
+                {item.status === "open" ? "Possible unresolved misconception" : item.status === "withdrawn" ? "Withdrawn observation" : "Possible correction"} · {item.summary}
+                {memory?.enabled && <button type="button" className={`${button} ml-2`} onClick={() => void change(() => editTopic(key,
+                  (current) => ({ ...current, misconceptions: current.misconceptions.filter((entry) => entry.concept !== item.concept) }), true), "Observation removed.")}>Remove observation</button>}
+              </p>)}
+              {topic.outcomes.map((item, index) => <p key={index}>{date.format(item.at)} · {item.concept} · {outcome[item.outcome]} ({item.method === "objective" ? "answer key" : "AI feedback"})</p>)}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
+                onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode ? "Open saved lesson" : "Prepare resume message"}</button>
+              <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
+                editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
+              {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&
+                <button type="button" className={button} onClick={() => void change(() => editTopic(key, (current) => ({
+                  ...current, objective: undefined, demonstrated: undefined, revisit: undefined, misconceptions: [],
+                }), true), "Tutor observations removed.")}>Remove tutor observations</button>}
+              {confirm === key && memory ? <button type="button" className={button}
+                onClick={() => void change(() => browserMemory.deleteTopic(memory.generation, key), "Saved topic deleted.")}>Confirm topic deletion</button>
+                : <button type="button" className={button} onClick={() => setConfirm(key)}>Delete topic</button>}
+            </div>
+          </details>;
+        })}
+      </section>
+    </div>
+  </dialog>;
+}

@@ -46,3 +46,5 @@ export interface ApiErrorResponse {
   ok: false;
   error: string;
 }
+
+export type { CodingTutorRequest, CodingTutorResponse } from "@/lib/backend/coding-tutor-contract";
