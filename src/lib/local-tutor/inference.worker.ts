@@ -2,6 +2,20 @@ import { env, InterruptableStoppingCriteria, pipeline, type TextGenerationPipeli
 import { MODEL, MODEL_REVISION, parseLocalReply, tutorMessages, type WorkerReply, type WorkerRequest } from "./contract";
 
 const send = (reply: WorkerReply) => self.postMessage(reply);
+
+function loadError(error: unknown) {
+  const detail = error instanceof Error ? error.message : "";
+  if (/quota|out of memory|allocation failed/i.test(detail)) {
+    return "The browser ran out of storage or memory while loading the model.";
+  }
+  if (/fetch|network|stream|http|download/i.test(detail)) {
+    return "The model assets could not be downloaded. Check your connection and retry.";
+  }
+  if (/webgpu|adapter|shader|backend|gpu device/i.test(detail)) {
+    return "The browser GPU runtime could not initialize this model.";
+  }
+  return "The local model could not initialize. Try a supported browser with more available memory.";
+}
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 let model: TextGenerationPipeline | undefined;
@@ -28,8 +42,8 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
         },
       });
       send({ type: "ready" });
-    } catch {
-      send({ type: "error", message: "The local model could not load. Check your connection, browser GPU support and available memory, then retry." });
+    } catch (error) {
+      send({ type: "error", message: loadError(error) });
     } finally {
       loading = false;
     }

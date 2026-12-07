@@ -167,7 +167,7 @@ export function ConversationTutor() {
       <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">Short topic labels and teaching preferences can be saved in this browser by default. Pause or delete them in Learning memory.</p>
     </aside>
 
-    <main className="mx-auto flex min-h-[74dvh] w-full min-w-0 max-w-4xl flex-col px-4 py-6 sm:px-8 md:min-h-dvh">
+    <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-[74dvh] w-full min-w-0 max-w-4xl flex-col px-4 py-6 sm:px-8 md:min-h-dvh">
       {!chat.turns.length && <div className="my-auto py-12 text-center">
         <PadhAILogoIcon className="mx-auto mb-5 size-14" />
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">What would you like to learn?</h1>
