@@ -26,8 +26,15 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+async function openSetup() {
+  const setup = screen.queryByRole("button", { name: "Load on-device tutor" });
+  if (setup) return setup;
+  fireEvent.click(await screen.findByRole("button", { name: "Tutor setup" }));
+  return screen.findByRole("button", { name: "Load on-device tutor" });
+}
+
 async function start() {
-  fireEvent.click(await screen.findByRole("button", { name: "Load on-device tutor" }));
+  fireEvent.click(await openSetup());
   expect(runtime.send).toHaveBeenCalledWith({ type: "load" });
   runtime.deliver?.({ type: "ready" });
   return screen.findByRole("button", { name: "Send" });
@@ -37,7 +44,7 @@ it("requires explicit load and send, and leaves arbitrary educational questions 
   render(<ConversationTutor />);
   const input = screen.getByRole("textbox", { name: "Ask PadhAI" });
   fireEvent.change(input, { target: { value: "Why do stars appear to twinkle?" } });
-  await screen.findByRole("button", { name: "Load on-device tutor" });
+  await screen.findByRole("button", { name: "Tutor setup" });
   expect(runtime.create).not.toHaveBeenCalled();
   const send = await start();
   expect(input).toHaveValue("Why do stars appear to twinkle?");
@@ -62,7 +69,7 @@ it("ignores generation after Stop and keeps new chats separate", async () => {
   fireEvent.click(send);
   const request = runtime.send.mock.lastCall?.[0];
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-  fireEvent.click(screen.getByRole("button", { name: "New Chat" }));
+  fireEvent.click(screen.getByRole("button", { name: "New Conversation" }));
   runtime.deliver?.({ type: "result", id: request.id, reply: { prose: "Stale reply" } });
   expect(screen.queryByText("Stale reply")).toBeNull();
   expect(screen.getByRole("textbox")).toHaveValue("");
@@ -80,9 +87,9 @@ it("explains unsupported hardware without launching a worker", async () => {
 it("retains the draft after an initialization failure and starts a fresh worker on retry", async () => {
   render(<ConversationTutor />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Explain magnetic induction." } });
-  fireEvent.click(await screen.findByRole("button", { name: "Load on-device tutor" }));
+  fireEvent.click(await openSetup());
   act(() => runtime.deliver?.({ type: "progress", percent: 100 }));
-  expect(screen.getByRole("status")).toHaveTextContent("100%");
+  expect(screen.getByRole("status")).toHaveTextContent("Initializing the model");
   act(() => runtime.deliver?.({ type: "error", message: "Model session failed." }));
   expect(screen.getByRole("status")).toHaveTextContent("Model session failed.");
   expect(screen.getByRole("textbox")).toHaveValue("Explain magnetic induction.");
@@ -99,11 +106,11 @@ it("stores a reply in its originating chat and supplies context only for that ch
   fireEvent.change(input, { target: { value: "Why does metal feel colder than wood?" } });
   fireEvent.click(send);
   const request = runtime.send.mock.lastCall?.[0];
-  fireEvent.click(screen.getByRole("button", { name: "New Chat" }));
+  fireEvent.click(screen.getByRole("button", { name: "New Conversation" }));
   act(() => runtime.deliver?.({ type: "result", id: request.id, reply: { prose: "Consider heat transfer." } }));
   expect(screen.queryByText("Consider heat transfer.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Why does metal feel colder than wood?" }));
-  expect(screen.getByText("Consider heat transfer.")).toBeVisible();
+  expect(await screen.findByText("Consider heat transfer.")).toBeVisible();
   fireEvent.change(input, { target: { value: "What if both are warm?" } });
   fireEvent.click(send);
   expect(runtime.send).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -113,4 +120,15 @@ it("stores a reply in its originating chat and supplies context only for that ch
       { role: "assistant", content: "Consider heat transfer.", solution: false },
     ],
   }));
+});
+
+it("uses editable starters without starting model setup or submitting a prompt", async () => {
+  render(<ConversationTutor />);
+  const input = screen.getByRole("textbox", { name: "Ask PadhAI" });
+  fireEvent.change(input, { target: { value: "My draft" } });
+  fireEvent.click(screen.getByRole("button", { name: /Visualize a concept/ }));
+  expect(input).toHaveValue("My draft\n\nDescribe a simple sketch I can draw to understand ");
+  expect(input).toHaveFocus();
+  expect(runtime.create).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
