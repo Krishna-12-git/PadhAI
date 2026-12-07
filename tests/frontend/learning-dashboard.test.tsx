@@ -2,6 +2,7 @@ import { CodingTutorWorkspace } from "@/components/learning/CodingTutorWorkspace
 import { cleanup, act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { ConversationTutor } from "@/components/learning/ConversationTutor";
 import { LearningDashboard } from "@/components/learning/LearningDashboard";
 import { browserMemory, dispatchWithMemory, STORAGE_KEY } from "@/lib/learning-memory/storage";
 import { emptyMemory, recordEvent } from "@/lib/learning-memory/model";
@@ -252,4 +253,33 @@ it("reports a rejected write while preserving a successful tutor response", asyn
   expect(await screen.findByText("Try removing the oldest item.")).toBeVisible();
   expect(await screen.findByText(/Learning progress could not be saved/)).toBeVisible();
   expect(state()).toEqual(before);
+});
+
+it("moves local memory controls into named Settings and preserves a pause across reloads", async () => {
+  const user = userEvent.setup();
+  const first = render(<ConversationTutor />);
+  const sidebar = within(screen.getByRole("complementary", { name: "PadhAI sidebar" }));
+  expect(sidebar.queryByRole("button", { name: /learning memory/i })).toBeNull();
+  expect(screen.getByText(/may save topic labels and preferences in this browser/i)).toBeVisible();
+  await waitFor(() => expect(state()?.enabled).toBe(true));
+  const settings = sidebar.getByRole("button", { name: "Settings" });
+  expect(settings).toHaveAttribute("aria-haspopup", "dialog");
+  settings.focus();
+  await user.keyboard("{Enter}");
+  const dialog = await screen.findByRole("dialog", { name: "Settings" });
+  const privacy = within(dialog).getByRole("region", { name: "Privacy & Personalization" });
+  expect(within(privacy).getByRole("button", { name: "Export JSON" })).toBeVisible();
+  await user.click(within(privacy).getByRole("button", { name: "Disable learning memory" }));
+  await waitFor(() => expect(state().enabled).toBe(false));
+  await user.click(within(dialog).getByRole("button", { name: "Close settings" }));
+  expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  first.unmount();
+
+  render(<ConversationTutor />);
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const reopened = within(await screen.findByRole("dialog", { name: "Settings" }));
+  expect(reopened.getByRole("button", { name: "Enable learning memory" })).toBeVisible();
+  await user.click(reopened.getByRole("button", { name: "Clear all learning memory" }));
+  await user.click(reopened.getByRole("button", { name: "Delete all saved data" }));
+  await waitFor(() => expect(state()).toMatchObject({ enabled: false, topics: [], preferences: {} }));
 });

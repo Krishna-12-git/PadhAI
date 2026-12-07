@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PadhAILogo, PadhAILogoIcon } from "@/components/brand/PadhAILogo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { resumeMessage, topicKey } from "@/lib/learning-memory/contract";
-import { browserMemory, rememberInBrowser, subscribeMemory } from "@/lib/learning-memory/storage";
+import { browserMemory, rememberInBrowser } from "@/lib/learning-memory/storage";
 import { asksCompleteAnswer, MAX_QUESTION, type Turn, type TutorMode, type WorkerReply } from "@/lib/local-tutor/contract";
 import { browserCanRunTutor, createTutorWorker } from "@/lib/local-tutor/runtime";
 import styles from "./ConversationTutor.module.css";
@@ -18,7 +18,7 @@ const icons = {
   plus: "M12 5v14M5 12h14",
   close: "m6 6 12 12M18 6 6 18",
   chat: "M4 5h16v11H9l-5 4z",
-  memory: "M12 5c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v14",
+  settings: "M4 7h9m4 0h3M4 17h3m4 0h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0ZM7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z",
   concept: "M9 19h6m-5 3h4M9 16c0-3-3-3-3-7a6 6 0 1 1 12 0c0 4-3 4-3 7z",
   solve: "M12 22a10 10 0 1 1 10-10M12 18a6 6 0 1 1 6-6m-6 2a2 2 0 1 1 2-2m1 6 2 2 5-6",
   visual: "M3 5h6v6H3zM15 13h6v6h-6zM9 8h5a4 4 0 0 1 4 4v1",
@@ -50,8 +50,7 @@ export function ConversationTutor() {
   const [progress, setProgress] = useState<number>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
-  const [memoryStatus, setMemoryStatus] = useState("Checking");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [setupOpen, setSetupOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -69,21 +68,14 @@ export function ConversationTutor() {
     void browserCanRunTutor().catch(() => false).then((supported) => {
       if (mounted) setPhase(supported ? "idle" : "unsupported");
     });
-    const updateMemoryStatus = () => {
-      if (!mounted) return;
-      const state = browserMemory.read();
-      setMemoryStatus(state.unavailable || state.issue ? "Unavailable" : state.memory?.enabled ? "On" : "Paused");
-    };
-    const unsubscribe = subscribeMemory(updateMemoryStatus);
     const desktop = window.matchMedia?.("(min-width: 800px)");
     const closeDesktopDrawer = (event: MediaQueryListEvent) => {
       if (event.matches && drawer.current?.open) drawer.current.close();
     };
     desktop?.addEventListener("change", closeDesktopDrawer);
-    void browserMemory.enableForNewLearner().catch(() => {}).finally(updateMemoryStatus);
+    void browserMemory.enableForNewLearner().catch(() => {});
     return () => {
       mounted = false;
-      unsubscribe();
       desktop?.removeEventListener("change", closeDesktopDrawer);
       worker.current?.dispose();
       worker.current = null;
@@ -252,10 +244,10 @@ export function ConversationTutor() {
           : <p className={styles.emptyHistory}>Your conversations will appear here.</p>}
       </nav>
       <div className={styles.sidebarFooter}>
-        <button type="button" className={styles.memoryButton} onClick={() => { closeDrawer(); setMemoryOpen(true); }}>
-          <Icon name="memory" /><span>Learning memory</span><small data-on={memoryStatus === "On"}>{memoryStatus}</small>
+        <button type="button" className={styles.settingsButton} aria-haspopup="dialog"
+          onClick={() => { closeDrawer(); setSettingsOpen(true); }}>
+          <Icon name="settings" /><span>Settings</span>
         </button>
-        <p>Short topic labels and preferences may be saved in this browser by default. Pause or delete them here.</p>
         <ThemeToggle />
       </div>
     </>;
@@ -354,16 +346,16 @@ export function ConversationTutor() {
             <p role="status">{status}</p>
             {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
           </div>
-          <p className={styles.mobilePrivacy}>Browser memory may save short topic labels and preferences. Open the sidebar to pause or delete them.</p>
+          <p className={styles.privacyNotice}>PadhAI may save topic labels and preferences in this browser. Manage them in Settings.</p>
         </div>
       </div>
     </main>
-    {memoryOpen && <LearningDashboard localTutor onClose={() => setMemoryOpen(false)} resumeBlocked={busy}
+    {settingsOpen && <LearningDashboard localTutor onClose={() => setSettingsOpen(false)} resumeBlocked={busy}
       onResume={(key, generation, label, preferences) => {
         const current = browserMemory.read().memory;
         if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;
         prepareDraft(resumeMessage(label, preferences));
-        setMemoryOpen(false);
+        setSettingsOpen(false);
         window.requestAnimationFrame(() => composer.current?.focus());
       }} />}
   </div>;

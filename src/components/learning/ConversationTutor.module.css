@@ -54,7 +54,7 @@
 }
 
 .desktopSidebar { display: none; }
-.iconButton, .newChat, .memoryButton, .starter, .experimental, .solution, .send, .setupAction, .history button {
+.iconButton, .newChat, .settingsButton, .starter, .experimental, .solution, .send, .setupAction, .history button {
   cursor: pointer;
   transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
@@ -89,7 +89,7 @@
 .newChat:hover, .send:not(:disabled):hover { box-shadow: 0 5px 15px #693dbb64; }
 .history { flex: 1; min-height: 0; margin-top: 1.8rem; overflow: auto; }
 .history h2 { font-size: .82rem; font-weight: 800; }
-.history p, .sidebarFooter p { font-size: .75rem; line-height: 1.55; color: var(--muted); }
+.history p { font-size: .75rem; line-height: 1.55; color: var(--muted); }
 .history .emptyHistory { margin-top: .8rem; }
 .history ul { margin-top: .7rem; display: grid; gap: .2rem; }
 .history button {
@@ -107,7 +107,7 @@
 .history button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history button svg { flex: 0 0 16px; color: var(--muted); }
 .sidebarFooter { display: grid; gap: .65rem; justify-items: start; border-top: 1px solid var(--border); padding-top: .75rem; }
-.memoryButton {
+.settingsButton {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -118,11 +118,8 @@
   font-weight: 750;
   text-align: left;
 }
-.memoryButton svg { color: var(--accent-ink); flex-shrink: 0; }
-.memoryButton small { margin-inline-start: auto; color: var(--muted); font-size: .68rem; font-weight: 750; }
-.memoryButton small[data-on="true"] { color: var(--mint-ink); background: var(--mint); border-radius: 99px; padding: .16rem .45rem; }
-.memoryButton:hover { color: var(--accent-ink); }
-.sidebarFooter p { margin-block-end: .25rem; }
+.settingsButton svg { color: var(--accent-ink); flex-shrink: 0; }
+.settingsButton:hover { color: var(--accent-ink); }
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
@@ -236,7 +233,7 @@ button.experimental:hover { background: var(--selected); }
 .solution { min-height: 44px; border-radius: 10px; padding-inline: .65rem; font-size: .78rem; font-weight: 800; color: var(--accent-ink); }
 .solution:not(:disabled):hover { background: var(--recess); }
 .composerNotes { display: flex; align-items: center; gap: .25rem .75rem; flex-wrap: wrap; justify-content: space-between; min-height: 35px; padding-inline: .15rem; }
-.composerNotes p, .mobilePrivacy { color: var(--muted); font-size: .72rem; line-height: 1.45; padding-block: .3rem; }
+.composerNotes p, .privacyNotice { color: var(--muted); font-size: .72rem; line-height: 1.45; padding-block: .3rem; }
 .composerNotes p { flex: 1 1 13rem; }
 .setupAction { display: inline-flex; gap: .35rem; align-items: center; min-height: 44px; font-size: .75rem; font-weight: 800; color: var(--accent-ink); }
 .setupAction:hover { text-decoration: underline; }
@@ -245,12 +242,12 @@ button.experimental:hover { background: var(--selected); }
 .setupIcon { color: var(--accent-ink); flex-shrink: 0; }
 .setup h2 { font-size: .83rem; font-weight: 800; }
 .setup p { color: var(--muted); font-size: .75rem; margin-top: .15rem; }
-.mobilePrivacy { padding-block: 0 .25rem; }
+.privacyNotice { padding-block: 0 .25rem; }
 
 @media (min-width: 800px) {
   .shell[data-sidebar="true"] { grid-template-columns: 16.25rem minmax(0, 1fr); }
   .desktopSidebar { display: flex; flex-direction: column; gap: 0; height: 100dvh; min-height: 0; background: var(--rail); padding: 1.1rem 1rem 1.25rem; border-inline-end: 1px solid var(--border); }
-  .mobileMenu, .drawer, .shell[data-sidebar="true"] .mobilePrivacy { display: none; }
+  .mobileMenu, .drawer { display: none; }
   .desktopMenu { display: inline-grid; }
   .header { min-height: 66px; }
   .welcome { padding-block: 1.25rem 1.6rem; }
