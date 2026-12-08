@@ -627,3 +627,25 @@ existing Free account, add preview-only server secrets, and activate only
 after confirming current quota headroom. Then test one genuine browser
 conversation, explicit Get Solution, quota refusal and both shutdown paths
 before inviting anyone else.
+
+### Increment 2E.1 — Activation preflight
+
+**Deferred with explicit blocker.** The signed-in Cloudflare dashboard
+showed Workers Free ($0) as the current plan and approximately 2.56k of
+10k neurons used for the current UTC day on December 8, 2026. The 2,500-neuron
+beta ceiling fits under PadhAI's 8,000-neuron application cap at that
+reading. Recheck the live account meter before enabling generation.
+Cloudflare documents [Gemma 4 availability on Workers Free](https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/)
+and offers [Workers AI in India](https://www.cloudflare.com/en-in/developer-platform/products/workers-ai/).
+India is the proposed first cohort. The first tester's adult status and
+connection from India still require confirmation.
+
+Dashboard sign-in gave read access to plan and usage. Provisioning the
+SQLite Durable Object requires a separate Workers deployment authorization;
+the existing inference token stays scoped. The Vercel settings must remain
+specific to the protected preview branch. No beta inference or production
+release occurred during this preflight.
+
+Wrangler 4.171.1 passed a deployment dry run with the SQLite Durable Object
+binding and `BETA_ENABLED=0`. A scoped Wrangler authorization is the next
+required deployment step.
