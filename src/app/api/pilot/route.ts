@@ -1,8 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdir, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { cases } from "@/lib/backend/hosted-pilot/cases";
-import { runGemma } from "@/lib/backend/hosted-pilot/provider";
+import type { Turn } from "@/lib/local-tutor/contract";
+import { runPilot } from "@/lib/backend/hosted-pilot/provider";
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { jsonError, jsonOk } from "@/lib/backend/response";
 
@@ -38,6 +39,8 @@ export async function POST(request: Request) {
     return jsonError("Choose an allowlisted synthetic case.", 400);
   }
   if (request.signal.aborted) return jsonError("Pilot request cancelled.", 408);
+  const model = env.PADHAI_PILOT_MODEL === "qwen" ? "qwen" : "gemma";
+  const caseId = data.caseId;
   const lock = join(directory, "dispatch.lock");
   try {
     await mkdir(lock);
@@ -46,14 +49,25 @@ export async function POST(request: Request) {
       ? jsonError("Pilot dispatch busy.", 429) : jsonError("Pilot budget unavailable.", 503);
   }
   try {
+    const history: Turn[] = [];
+    for (let previous = cases[caseId - 1].preceding; previous; previous = cases[previous - 1].preceding) {
+      let answer: string;
+      try {
+        answer = await readFile(join(directory, `${model}-reply-${previous}`), "utf8");
+      } catch {
+        return jsonError("Complete the preceding synthetic turn first.", 409);
+      }
+      history.unshift({ role: "user", content: cases[previous - 1].question }, { role: "assistant", content: answer.slice(0, 450) });
+    }
     try {
-      await writeFile(join(directory, `case-${data.caseId}`), "", { flag: "wx", mode: 0o600 });
+      await writeFile(join(directory, `${model}-case-${caseId}`), "", { flag: "wx", mode: 0o600 });
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "EEXIST"
         ? jsonError("Pilot budget for this case is exhausted.", 429) : jsonError("Pilot budget unavailable.", 503);
     }
-    const result = await runGemma(data.caseId - 1, account, token, request.signal);
+    const result = await runPilot(caseId - 1, account, token, request.signal, model, history);
     if ("upstreamStatus" in result) return jsonOk(result, result.upstreamStatus === 429 ? 429 : 502);
+    await writeFile(join(directory, `${model}-reply-${caseId}`), result.answer, { flag: "wx", mode: 0o600 });
     return jsonOk(result);
   } catch {
     return jsonError("Pilot provider request failed.", 502);

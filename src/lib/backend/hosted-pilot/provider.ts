@@ -1,18 +1,25 @@
 import { readBoundedJson } from "@/lib/backend/request-body";
-import { tutorMessages } from "@/lib/local-tutor/contract";
+import { tutorMessages, type Turn } from "@/lib/local-tutor/contract";
 import { cases } from "./cases";
 
-export async function runGemma(index: number, account: string, token: string, signal: AbortSignal) {
+export const models = {
+  gemma: "@cf/google/gemma-4-26b-a4b-it",
+  qwen: "@cf/qwen/qwen3.8-27b",
+} as const;
+
+export async function runPilot(index: number, account: string, token: string, signal: AbortSignal,
+  model: keyof typeof models, liveHistory: Turn[]) {
   const scenario = cases[index];
   if (!scenario || !/^[a-f0-9]{32}$/iu.test(account)) throw new Error("Invalid pilot configuration.");
   const messages = tutorMessages({
-    type: "generate", id: index, mode: scenario.mode ?? "discussion", history: scenario.history ?? [], question: scenario.question,
+    type: "generate", id: index, mode: scenario.mode ?? "discussion", history: scenario.history ?? liveHistory, question: scenario.question,
   });
   messages[0].content += `\nUse ${scenario.language} for this turn. For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words.`;
+  messages[0].content += " Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first unless they request a hint. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
   const body = JSON.stringify({ messages, max_completion_tokens: 512, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
   if (Buffer.byteLength(body) > 4096) throw new Error("Pilot input exceeds its limit.");
   const start = performance.now();
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/google/gemma-4-26b-a4b-it`, {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${models[model]}`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body,
     signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), redirect: "error", cache: "no-store",

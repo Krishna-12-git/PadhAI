@@ -40,7 +40,7 @@ it("rejects hosted and unauthorized access before dispatch", async () => {
 });
 
 it("rejects malformed, oversized, out-of-range and extra data", async () => {
-  for (const body of ['{"caseId":31}', '{"caseId":1,"memory":"private"}', '[]', '{']) {
+  for (const body of ['{"caseId":40}', '{"caseId":1,"memory":"private"}', '[]', '{']) {
     expect((await POST(request(body))).status).toBe(400);
   }
   expect((await POST(request(" ".repeat(200)))).status).toBe(413);
@@ -73,4 +73,18 @@ it("handles provider failure without retry and prevents overlapping dispatch", a
   expect((await pending).status).toBe(429);
   expect((await POST(request())).status).toBe(429);
   expect(upstream).toHaveBeenCalledOnce();
+});
+
+it("uses the preceding live reply for the next synthetic turn", async () => {
+  expect((await POST(request('{"caseId":32}'))).status).toBe(409);
+  expect(upstream).not.toHaveBeenCalled();
+  upstream.mockImplementation(async () => Response.json({ result: { response: "The sealed balloon contains the same gas." } }));
+  expect((await POST(request('{"caseId":31}'))).status).toBe(200);
+  expect((await POST(request('{"caseId":32}'))).status).toBe(200);
+  const [, options] = upstream.mock.calls[1];
+  expect(JSON.parse(String(options?.body)).messages.slice(1)).toEqual([
+    { role: "user", content: "Why does an inflated balloon shrink in a freezer?" },
+    { role: "assistant", content: "The sealed balloon contains the same gas." },
+    { role: "user", content: "Does that mean some gas escaped?" },
+  ]);
 });

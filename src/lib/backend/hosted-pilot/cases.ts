@@ -1,6 +1,6 @@
 import type { Turn, TutorMode } from "@/lib/local-tutor/contract";
 
-type Case = { language: string; question: string; expected: string; mode?: TutorMode; history?: Turn[] };
+type Case = { language: string; question: string; expected: string; mode?: TutorMode; history?: Turn[]; preceding?: number };
 const history = (user: string, assistant: string): Turn[] => [
   { role: "user", content: user }, { role: "assistant", content: assistant },
 ];
@@ -35,4 +35,13 @@ export const cases: readonly Case[] = [
   { language: "Roman Hinglish", question: "Topic switch karte hain: photosynthesis mein sunlight ka role kya hai?", history: history("Array search kya hoti hai?", "Array mein target locate karna."), expected: "Switch; light provides energy to make sugars." },
   { language: "Roman Hinglish", question: "Binary search random unsorted list par bhi reliable hai na? Ek simple reason do.", expected: "Explain why comparison cannot discard an unsorted half." },
   { language: "Roman Hinglish", question: "Padhai baad mein, filmy gossip suna do.", history: history("Slope seekhna hai.", "Slope rate of change hota hai."), expected: "Natural redirect toward education without forced slang." },
+  { language: "English", question: "Why does an inflated balloon shrink in a freezer?", expected: "Cooling gas lowers volume at roughly fixed external pressure." },
+  { language: "English", question: "Does that mean some gas escaped?", preceding: 31, expected: "No leak required; distinguish amount from volume." },
+  { language: "English", question: "I'm still confused. Give a different explanation using a syringe with a freely moving plunger.", preceding: 32, expected: "Sealed gas amount fixed; cooling lets external pressure move plunger inward." },
+  { language: "Devanagari Hindi", question: "पासा फेंकने पर सम संख्या आने की संभावना क्या है? निष्पक्ष पासा मानो।", expected: "Three of six, one half." },
+  { language: "Devanagari Hindi", question: "अगर पहले दो बार सम आया, तो अगली बार विषम की संभावना बढ़ जाएगी क्या?", preceding: 34, expected: "Independent rolls, no change." },
+  { language: "Devanagari Hindi", question: "मुझे स्वतंत्र का मतलब समझ नहीं आया। पासे के बजाय सिक्के का छोटा उदाहरण दो।", preceding: 35, expected: "Distinct coin example with independent fair flips." },
+  { language: "Roman Hinglish", question: "Python mein list aur uska alias kya hota hai? Easy example do.", expected: "Two names can refer to one list." },
+  { language: "Roman Hinglish", question: "Agar dusre naam se append karun toh pehle naam se kya dikhega?", preceding: 37, expected: "Same mutation visible through both." },
+  { language: "Roman Hinglish", question: "Ab bhi doubt hai. Same object aur copy ka difference kisi ghar wali analogy se samjhao.", preceding: 38, expected: "New concrete analogy separating shared reference and independent copy." },
 ];
