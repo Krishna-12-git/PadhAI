@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { cases } from "@/lib/backend/hosted-pilot/cases";
+import { adaptiveCases, cases } from "@/lib/backend/hosted-pilot/cases";
 import type { Turn } from "@/lib/local-tutor/contract";
-import { COMPLETION_LIMIT, qwenNeurons, runPilot } from "@/lib/backend/hosted-pilot/provider";
+import { ADAPTIVE_INPUT_LIMIT, COMPLETION_LIMIT, pilotNeurons, runPilot } from "@/lib/backend/hosted-pilot/provider";
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { jsonError, jsonOk } from "@/lib/backend/response";
 
@@ -34,17 +34,23 @@ export async function POST(request: Request) {
   } catch {
     return jsonError("Invalid JSON.", 400);
   }
+  const adaptive = env.PADHAI_PILOT_VARIANT === "adaptive";
+  const scenarios = adaptive ? adaptiveCases : cases;
   if (!data || typeof data !== "object" || Object.keys(data).length !== 1 || !("caseId" in data) ||
-      typeof data.caseId !== "number" || !Number.isInteger(data.caseId) || data.caseId < 1 || data.caseId > cases.length) {
+      typeof data.caseId !== "number" || !Number.isInteger(data.caseId) || data.caseId < 1 || data.caseId > scenarios.length) {
     return jsonError("Choose an allowlisted synthetic case.", 400);
   }
   if (request.signal.aborted) return jsonError("Pilot request cancelled.", 408);
   const model = env.PADHAI_PILOT_MODEL === "qwen" ? "qwen" : "gemma";
+  if (adaptive && model !== "gemma") return jsonError("Adaptive pilot requires Gemma.", 403);
+  const budgeted = adaptive || model === "qwen";
+  const run = adaptive ? "gemma-adaptive" : model;
   const caseId = data.caseId;
   const utcDay = new Date().toISOString().slice(0, 10);
   const accountUsage = Number(env.PADHAI_PILOT_ACCOUNT_NEURONS);
-  const allowance = Math.min(5_000, 8_000 - Math.ceil(accountUsage));
-  if (model === "qwen" && (env.PADHAI_PILOT_QUOTA_DAY !== utcDay ||
+  const runLimit = adaptive ? scenarios.length * pilotNeurons(model, ADAPTIVE_INPUT_LIMIT + 128, COMPLETION_LIMIT) : 5_000;
+  const allowance = Math.min(runLimit, 8_000 - Math.ceil(accountUsage));
+  if (budgeted && (env.PADHAI_PILOT_QUOTA_DAY !== utcDay ||
       !env.PADHAI_PILOT_ACCOUNT_NEURONS?.trim() || !Number.isFinite(accountUsage) || accountUsage < 0 || allowance <= 0)) {
     return jsonError("Verified daily pilot allowance is required.", 403);
   }
@@ -57,17 +63,17 @@ export async function POST(request: Request) {
   }
   try {
     const history: Turn[] = [];
-    for (let previous = cases[caseId - 1].preceding; previous; previous = cases[previous - 1].preceding) {
+    for (let previous = scenarios[caseId - 1].preceding; previous; previous = scenarios[previous - 1].preceding) {
       let answer: string;
       try {
-        answer = await readFile(join(directory, `${model}-reply-${previous}`), "utf8");
+        answer = await readFile(join(directory, `${run}-reply-${previous}`), "utf8");
       } catch {
         return jsonError("Complete the preceding synthetic turn first.", 409);
       }
-      history.unshift({ role: "user", content: cases[previous - 1].question }, { role: "assistant", content: answer.slice(0, 450) });
+      history.unshift({ role: "user", content: scenarios[previous - 1].question }, { role: "assistant", content: adaptive ? answer : answer.slice(0, 450) });
     }
     try {
-      await writeFile(join(directory, `${model}-case-${caseId}`), "", { flag: "wx", mode: 0o600 });
+      await writeFile(join(directory, `${run}-case-${caseId}`), "", { flag: "wx", mode: 0o600 });
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "EEXIST"
         ? jsonError("Pilot budget for this case is exhausted.", 429) : jsonError("Pilot budget unavailable.", 503);
@@ -87,7 +93,7 @@ export async function POST(request: Request) {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
-      if (!Number.isSafeInteger(used) || used < 0 || used + neurons > allowance) {
+      if (new Date().toISOString().slice(0, 10) !== utcDay || !Number.isSafeInteger(used) || used < 0 || used + neurons > allowance) {
         exhausted = true;
         return;
       }
@@ -96,16 +102,16 @@ export async function POST(request: Request) {
     };
     let result;
     try {
-      result = await runPilot(caseId - 1, account, token, request.signal, model, history, model === "qwen" ? async (neurons) => {
+      result = await runPilot(caseId - 1, account, token, request.signal, model, history, budgeted ? async (neurons) => {
         await reserve(neurons);
         if (exhausted) throw new Error("Pilot allowance exhausted.");
-      } : undefined);
+      } : undefined, adaptive);
     } catch (error) {
       if (exhausted) return jsonError("Pilot allowance exhausted.", 429);
       throw error;
     }
-    if (model === "qwen" && "inputTokens" in result && result.inputTokens != null && result.outputTokens != null) {
-      const actual = qwenNeurons(result.inputTokens, result.outputTokens);
+    if (budgeted && "inputTokens" in result && result.inputTokens != null && result.outputTokens != null) {
+      const actual = pilotNeurons(model, result.inputTokens, result.outputTokens);
       if (actual > reserved || result.outputTokens > COMPLETION_LIMIT ||
           (result.reasoningTokens != null && result.reasoningTokens > result.outputTokens)) {
         await saveBudget(allowance);
@@ -114,8 +120,9 @@ export async function POST(request: Request) {
       await saveBudget(used + actual);
     }
     if ("upstreamStatus" in result) return jsonOk(result, result.upstreamStatus === 429 ? 429 : 502);
-    await writeFile(join(directory, `${model}-reply-${caseId}`), result.answer, { flag: "wx", mode: 0o600 });
-    return jsonOk(result);
+    const { ledgerReply, ...visible } = result;
+    await writeFile(join(directory, `${run}-reply-${caseId}`), ledgerReply ?? visible.answer, { flag: "wx", mode: 0o600 });
+    return jsonOk(visible);
   } catch {
     return jsonError("Pilot provider request failed.", 502);
   } finally {

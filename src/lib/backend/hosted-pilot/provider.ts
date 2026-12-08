@@ -1,6 +1,7 @@
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { tutorMessages, type Turn } from "@/lib/local-tutor/contract";
-import { cases } from "./cases";
+import { adaptiveCases, cases } from "./cases";
+import { adaptiveTurn, parseAdaptiveReply } from "./adaptive";
 
 export const models = {
   gemma: "@cf/google/gemma-4-26b-a4b-it",
@@ -8,21 +9,33 @@ export const models = {
 } as const;
 
 export const COMPLETION_LIMIT = 512;
+export const ADAPTIVE_INPUT_LIMIT = 8192;
 
 export async function runPilot(index: number, account: string, token: string, signal: AbortSignal,
-  model: keyof typeof models, liveHistory: Turn[], reserve?: (neurons: number) => Promise<void>) {
-  const scenario = cases[index];
+  model: keyof typeof models, liveHistory: Turn[], reserve?: (neurons: number) => Promise<void>, adaptive = false) {
+  const scenario = (adaptive ? adaptiveCases : cases)[index];
   if (!scenario || !/^[a-f0-9]{32}$/iu.test(account)) throw new Error("Invalid pilot configuration.");
+  if (adaptive && (model !== "gemma" || !reserve)) throw new Error("Adaptive pilot requires a Gemma reservation.");
+  const mode = scenario.mode ?? "discussion";
+  const history = scenario.history ?? liveHistory;
+  const candidate = adaptive ? adaptiveTurn(history, scenario.question, scenario.language === "English" ? { language: "English", script: "Latin" }
+    : scenario.language === "Devanagari Hindi" ? { language: "Hindi", script: "Devanagari" }
+    : { language: "Hinglish", script: "Latin" }, token, scenario.traceSource) : undefined;
   const messages = tutorMessages({
-    type: "generate", id: index, mode: scenario.mode ?? "discussion", history: scenario.history ?? liveHistory, question: scenario.question,
+    type: "generate", id: index, mode, history: candidate?.context.history ?? history, question: scenario.question,
   });
-  messages[0].content += `\nUse ${scenario.language} for this turn. For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words.`;
-  messages[0].content += " Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first unless they request a hint. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
+  const quality = "For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words. Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first unless they request a hint. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
+  if (candidate) {
+    messages[0].content = messages[0].content.split("Use brief plain text or simple Markdown.")[0]
+      + quality + "\n" + candidate.instructions;
+  } else {
+    messages[0].content += `\nUse ${scenario.language} for this turn. ${quality}`;
+  }
   const body = JSON.stringify({ messages, max_completion_tokens: COMPLETION_LIMIT, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
-  if (Buffer.byteLength(body) > 4096) throw new Error("Pilot input exceeds its limit.");
+  if (Buffer.byteLength(body) > (adaptive ? ADAPTIVE_INPUT_LIMIT : 4096)) throw new Error("Pilot input exceeds its limit.");
   // Qwen uses byte-level tokenization. Reserve one token per serialized byte
   // plus a margin for the provider's chat-template tokens.
-  if (reserve) await reserve(qwenNeurons(Buffer.byteLength(body) + 128, COMPLETION_LIMIT));
+  if (reserve) await reserve(pilotNeurons(model, Buffer.byteLength(body) + 128, COMPLETION_LIMIT));
   const start = performance.now();
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${models[model]}`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -44,14 +57,25 @@ export async function runPilot(index: number, account: string, token: string, si
   const metrics = { inputTokens: count(payload?.usage?.prompt_tokens), outputTokens: count(payload?.usage?.completion_tokens),
     reasoningTokens: count(payload?.usage?.completion_tokens_details?.reasoning_tokens),
     truncated: choice?.finish_reason === "length", elapsedMs: elapsedMs() };
-  if (typeof answer !== "string" || !answer.trim() || answer.length > 4800) {
+  if (typeof answer !== "string" || !answer.trim() || answer.length > (adaptive ? 9600 : 4800)) {
     return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
       envelope: Boolean(raw?.result), choices: Array.isArray(payload?.choices), textLength: typeof answer === "string" ? answer.length : null,
       reasoningOnly: Boolean(choice?.message?.reasoning_content) };
   }
-  return { ...metrics, answer };
+  if (candidate) {
+    const reply = parseAdaptiveReply(answer, scenario.question, mode, candidate.context, token, scenario.traceSource);
+    if (!reply || metrics.truncated) return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const };
+    const { replay, ...visible } = reply;
+    return { ...metrics, answer: visible.prose, adaptive: visible, ledgerReply: JSON.stringify(replay) };
+  }
+  return { ...metrics, answer, ledgerReply: undefined };
 }
 
 export function qwenNeurons(input: number, completion: number) {
-  return Math.ceil((40_909 * input + 290_909 * completion) / 1_000_000);
+  return pilotNeurons("qwen", input, completion);
+}
+
+export function pilotNeurons(model: keyof typeof models, input: number, completion: number) {
+  const [inputRate, outputRate] = model === "qwen" ? [40_909, 290_909] : [9_091, 27_273];
+  return Math.ceil((inputRate * input + outputRate * completion) / 1_000_000);
 }

@@ -1,14 +1,7 @@
 import { MAX_PLAN_BYTES } from "@/lib/visualizations/schema";
 import { validateVisualization } from "@/lib/visualizations/engine";
 
-export const VISUALIZATION_INSTRUCTION = `
-When the learner explicitly requests a diagram, animation or interactive hint for a supported
-concept, provide a plan alongside your text. Put one compact JSON object serialized as a string
-in visualization_plan. Use null only when a diagram is irrelevant or unsupported. Keep tutor text
-independently useful. Do not say you have shown a diagram unless you supply the field. Do not include markup, code in
-labels, coordinates for drawing, or rendering instructions. Use the learner's exact example where
-appropriate. If they did not provide an example, invent a small relevant example. Localize the
-title and description. Common keys in every plan: version:1, type, title, description, locale
+export const VISUALIZATION_PLAN_FIELDS = `Common keys in every plan: version:1, type, title, description, locale
 ("en", "hi", "hinglish"). Add only the following keys for the chosen type:
 - array: values (1–16 numbers or short strings), optional operations [{op:"visit",at:0},
   {op:"compare"|"swap",a:0,b:1}, {op:"range",from:0,to:2}]. Indices are zero-based.
@@ -27,7 +20,16 @@ title and description. Common keys in every plan: version:1, type, title, descri
 - recursion: calls [{id,parent?,call,result?}], root first and parents before children.
   The call label can include arguments. Use a short tree of calls.
 - dp: rows (1–6), cols (1–8), at most 32 cells. Optional initial [{at:[row,col],value}],
-  updates [{at:[row,col],from:[[row,col]],value}]. List only already computed dependencies.
+  updates [{at:[row,col],from:[[row,col]],value}]. List only already computed dependencies.`;
+
+export const VISUALIZATION_INSTRUCTION = `
+When the learner explicitly requests a diagram, animation or interactive hint for a supported
+concept, provide a plan alongside your text. Put one compact JSON object serialized as a string
+in visualization_plan. Use null only when a diagram is irrelevant or unsupported. Keep tutor text
+independently useful. Do not say you have shown a diagram unless you supply the field. Do not include markup, code in
+labels, coordinates for drawing, or rendering instructions. Use the learner's exact example where
+appropriate. If they did not provide an example, invent a small relevant example. Localize the
+title and description. ${VISUALIZATION_PLAN_FIELDS}
 Example of serialized plan contents for a binary search exercise, before escaping it as a JSON string:
 {"version":1,"type":"algorithm","title":"Binary search","description":"Inspect the middle item.","algorithm":"binary","values":[1,5,9],"target":9}
 A guided algorithm only displays an initial operation. Give the real input and target in the plan,

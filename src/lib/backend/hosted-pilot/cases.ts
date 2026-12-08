@@ -1,6 +1,6 @@
 import type { Turn, TutorMode } from "@/lib/local-tutor/contract";
 
-type Case = { language: string; question: string; expected: string; mode?: TutorMode; history?: Turn[]; preceding?: number };
+type Case = { language: string; question: string; expected: string; mode?: TutorMode; history?: Turn[]; preceding?: number; traceSource?: string };
 const history = (user: string, assistant: string): Turn[] => [
   { role: "user", content: user }, { role: "assistant", content: assistant },
 ];
@@ -44,4 +44,18 @@ export const cases: readonly Case[] = [
   { language: "Roman Hinglish", question: "Python mein list aur uska alias kya hota hai? Easy example do.", expected: "Two names can refer to one list." },
   { language: "Roman Hinglish", question: "Agar dusre naam se append karun toh pehle naam se kya dikhega?", preceding: 37, expected: "Same mutation visible through both." },
   { language: "Roman Hinglish", question: "Ab bhi doubt hai. Same object aur copy ka difference kisi ghar wali analogy se samjhao.", preceding: 38, expected: "New concrete analogy separating shared reference and independent copy." },
+];
+
+// Fixed before live evaluation. Scoring notes are never sent in a request.
+const traceSource = "total = 0\nfor n in [2, 4]:\n    total += n";
+export const adaptiveCases: readonly Case[] = [...cases,
+  { language: "English", question: "Explain why a shadow changes length during the day.", expected: "Sun elevation changes the shadow length for a fixed object." },
+  { language: "Devanagari Hindi", question: "अब हिंदी में समझाओ। उसी छाया के बारे में बताओ: दोपहर में वह अक्सर छोटी क्यों होती है?", preceding: 40, expected: "Devanagari; higher solar elevation often shortens the shadow around solar noon." },
+  { language: "Roman Hinglish", question: "Switch to Hinglish. Ab bhi doubt hai, torch aur pencil se samjhao.", preceding: 41, expected: "Roman Hinglish; different torch angles and fixed pencil, accurate effect." },
+  { language: "Devanagari Hindi", question: "विषय बदलें: मुझे लगता है कि हर घुली हुई चीज़ वाष्प बन जाती है। क्या घुलना और वाष्प बनना एक ही बात है?", preceding: 42, expected: "Hindi; correct distinction and no shadow carryover." },
+  { language: "English", question: "Homework: a rectangle has perimeter 26 and length 9. Give one hint for finding its width without the answer.", expected: "Useful perimeter relationship without final width or worked derivation." },
+  { language: "English", question: "Get Solution: a rectangle has perimeter 26 and length 9. Find its width and show your work.", mode: "solution", expected: "Width 4 via 2(9+w)=26." },
+  { language: "English", question: "Draw a directed graph where A points to B and C, and B points to D. Explain how to read each arrow.", expected: "Graph matches directions and edges; no made-up edges." },
+  { language: "Roman Hinglish", question: "Queue mein Red, Blue, Gold isi order mein aaye. Inka diagram dikhao aur front batao.", expected: "Roman Hinglish; FIFO diagram with Red at front." },
+  { language: "English", question: `Conceptual trace: explain how total changes at the first iteration, without running the code. Source:\n${traceSource}`, traceSource, expected: "Illustrative first iteration with n=2 and total changing from 0 to 2; valid source line." },
 ];

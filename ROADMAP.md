@@ -345,3 +345,45 @@ Keep the original 27/30 accuracy and usefulness gate and the 15-second p95
 latency gate, score missing responses as failures, and check language, adaptive
 follow-ups, hint leakage, explicit solution quality, and semantic plan validity.
 Passing a fixture or a restricted pilot does not authorize public hosted access.
+
+### Increment 2B — Adaptive Intelligence Engine
+
+**Implemented but awaiting functional verification.** The operator-only
+Gemma pilot has a separate adaptive variant. It rebuilds a bounded context
+from synthetic turns using the existing learning-state and language
+contracts. It keeps the latest topic objective, grounded understanding and
+misconceptions, recent strategy, and language/script. An intentional topic
+switch drops earlier topic-specific evidence and history. A fresh chain
+starts empty. Follow-ups reuse validated earlier replies; a missing or
+unusable predecessor blocks dispatch. The production chatbot and AI gates
+are unchanged.
+
+The candidate validates the prose and the allowed response kind separately
+from optional visual payloads. It uses the existing diagram and illustrative
+trace validators, with traces tied to fixture-owned source. Invalid visuals
+leave valid prose available. Explicit hint requests suppress visual plans.
+Neither grounded quotes nor valid plan structures certify factual accuracy,
+and mode checks cannot guarantee semantic spoiler prevention. No model
+output is executed. No learner or saved memory data enters this pilot.
+
+The 307-test suite, lint, TypeScript, and the default Turbopack production
+build passed in an isolated copy. Deterministic and mocked regression checks
+covered all 48 planned dispatch
+payloads, same-day budget checks, language changes, context resets, grounded
+evidence, guided playback, and failure propagation. No live inference was
+dispatched. Compare the 30 original cases and nine sequential turns with
+the recorded Gemma baseline. The nine additional held-out cases include a
+cross-language sequence, a topic reset, hints, a worked solution, directed
+graph and queue plans, and a source-bound trace. Keep the 27/30 quality gate
+and 15-second p95 target. Count failed, missing, blocked and unusable
+responses as failures; score teaching and plan semantics separately.
+
+Proposed live cap: 48 single attempts, at most 8,192 serialized request
+bytes plus a 128-token template margin, and 512 completion tokens per
+request. The published Gemma rates yield a conservative reservation of
+90 neurons per case and 4,320 neurons total, within the 8,000 daily
+application cap only when the current account meter leaves that headroom.
+Missing provider counts retain the reservation. The published Workers Free
+allocation is 10,000 neurons per UTC day. The owner's earlier Free-plan
+reading is historical evidence; recheck current account usage on the
+dispatch day. Owner approval and current quota verification remain required.
