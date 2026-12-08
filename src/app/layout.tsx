@@ -6,7 +6,7 @@ import {
 } from "@/lib/shared/constants";
 import "./globals.css";
 
-const publicDescription = "Learn coding through curated lessons, interactive diagrams, and practice.";
+const publicDescription = "Explore questions with PadhAI, a conversation-first tutor with experimental on-device AI.";
 
 export const metadata: Metadata = {
   title: {
@@ -21,14 +21,14 @@ export const metadata: Metadata = {
     apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
   },
   openGraph: {
-    title: `${APP_NAME} — Learning Lab`,
+    title: `${APP_NAME} — AI Learning Tutor`,
     description: publicDescription,
     siteName: APP_NAME,
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: `${APP_NAME} — Learning Lab`,
+    title: `${APP_NAME} — AI Learning Tutor`,
     description: publicDescription,
   },
 };

@@ -1,0 +1,371 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PadhAILogo, PadhAILogoIcon } from "@/components/brand/PadhAILogo";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { resumeMessage, topicKey } from "@/lib/learning-memory/contract";
+import { browserMemory, rememberInBrowser } from "@/lib/learning-memory/storage";
+import { asksCompleteAnswer, MAX_QUESTION, type Turn, type TutorMode, type WorkerReply } from "@/lib/local-tutor/contract";
+import { browserCanRunTutor, createTutorWorker } from "@/lib/local-tutor/runtime";
+import styles from "./ConversationTutor.module.css";
+
+const LearningDashboard = dynamic(() => import("./LearningDashboard").then((mod) => mod.LearningDashboard));
+const ConversationMarkdown = dynamic(() => import("./ConversationMarkdown").then((mod) => mod.ConversationMarkdown));
+
+const icons = {
+  panel: "M3 5h18v14H3zM9 5v14",
+  plus: "M12 5v14M5 12h14",
+  close: "m6 6 12 12M18 6 6 18",
+  chat: "M4 5h16v11H9l-5 4z",
+  settings: "M4 7h9m4 0h3M4 17h3m4 0h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0ZM7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z",
+  concept: "M9 19h6m-5 3h4M9 16c0-3-3-3-3-7a6 6 0 1 1 12 0c0 4-3 4-3 7z",
+  solve: "M12 22a10 10 0 1 1 10-10M12 18a6 6 0 1 1 6-6m-6 2a2 2 0 1 1 2-2m1 6 2 2 5-6",
+  visual: "M3 5h6v6H3zM15 13h6v6h-6zM9 8h5a4 4 0 0 1 4 4v1",
+  practice: "M9 5H5v16h14V5h-4m-6-2h6v4H9zm0 11 2 2 4-5",
+  arrow: "M5 12h14m-6-6 6 6-6 6",
+  send: "M12 19V5m-6 6 6-6 6 6",
+  chip: "M7 7h10v10H7zm3 3h4v4h-4zM9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4",
+} as const;
+
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" width="20" height="20"><path d={icons[name]} /></svg>;
+}
+
+const starters = [
+  { title: "Understand a concept", description: "Make difficult ideas simple", icon: "concept", prompt: "Help me understand " },
+  { title: "Solve a problem", description: "Think through it together", icon: "solve", prompt: "Guide me through this problem with hints: " },
+  { title: "Visualize a concept", description: "See how things actually work", icon: "visual", prompt: "Describe a simple sketch I can draw to understand " },
+  { title: "Test my knowledge", description: "Learn by practicing", icon: "practice", prompt: "Ask me one practice question about " },
+] as const;
+type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[]; draft: string };
+type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
+type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
+
+export function ConversationTutor() {
+  const [phase, setPhase] = useState<Phase>("checking");
+  const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
+  const [active, setActive] = useState(0);
+  const [progress, setProgress] = useState<number>();
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const drawerOpener = useRef<HTMLButtonElement>(null);
+  const settingsReturnFocus = useRef<HTMLButtonElement | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const worker = useRef<ReturnType<typeof createTutorWorker> | null>(null);
+  const pending = useRef<Pending | null>(null);
+  const sequence = useRef(0);
+  const loadTimer = useRef<number | undefined>(undefined);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const chat = chats.find(({ id }) => id === active)!;
+  const lastQuestion = chat.turns.findLast(({ role }) => role === "user")?.content;
+
+  useEffect(() => {
+    let mounted = true;
+    void browserCanRunTutor().catch(() => false).then((supported) => {
+      if (mounted) setPhase(supported ? "idle" : "unsupported");
+    });
+    const desktop = window.matchMedia?.("(min-width: 800px)");
+    const closeDesktopDrawer = (event: MediaQueryListEvent) => {
+      if (event.matches && drawer.current?.open) drawer.current.close();
+    };
+    desktop?.addEventListener("change", closeDesktopDrawer);
+    void browserMemory.enableForNewLearner().catch(() => {});
+    return () => {
+      mounted = false;
+      desktop?.removeEventListener("change", closeDesktopDrawer);
+      worker.current?.dispose();
+      worker.current = null;
+      window.clearTimeout(loadTimer.current);
+      window.clearTimeout(pending.current?.timer);
+      pending.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const field = composer.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [chat.draft]);
+
+  useEffect(() => {
+    const scroll = viewport.current;
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }, [active, chat.turns.length, busy]);
+
+  function patch(id: number, update: (entry: Chat) => Chat) {
+    setChats((entries) => entries.map((entry) => entry.id === id ? update(entry) : entry));
+  }
+
+  function resetWorker(message: string) {
+    worker.current?.dispose();
+    worker.current = null;
+    window.clearTimeout(loadTimer.current);
+    window.clearTimeout(pending.current?.timer);
+    pending.current = null;
+    setBusy(false);
+    setProgress(undefined);
+    setPhase("idle");
+    setNotice(message);
+  }
+
+  function onWorkerMessage(value: WorkerReply) {
+    if (value.type === "ready") {
+      window.clearTimeout(loadTimer.current);
+      setPhase("ready");
+      setSetupOpen(false);
+      setNotice("");
+      return;
+    }
+    if (value.type === "progress") {
+      setProgress(value.percent);
+      return;
+    }
+    if (value.type === "error" && value.id === undefined) {
+      resetWorker(value.message);
+      return;
+    }
+    const request = pending.current;
+    if (!request || value.id !== request.id) return;
+    window.clearTimeout(request.timer);
+    pending.current = null;
+    setBusy(false);
+    if (value.type === "error") {
+      setNotice(value.message);
+      return;
+    }
+    const { prose, topic } = value.reply;
+    patch(request.chat, (entry) => ({
+      ...entry,
+      turns: [...entry.turns, { role: "assistant" as const, content: prose, solution: request.mode === "solution" }].slice(-80),
+    }));
+    if (request.ticket && topic) {
+      rememberInBrowser(request.ticket, { id: crypto.randomUUID(), topic });
+    }
+  }
+
+  function load() {
+    if (phase !== "idle" || worker.current) return;
+    setNotice("");
+    setSetupOpen(true);
+    try {
+      worker.current = createTutorWorker(onWorkerMessage, () => resetWorker("The model worker stopped unexpectedly. Try loading it again."));
+      setPhase("loading");
+      loadTimer.current = window.setTimeout(() => resetWorker("Loading timed out. Try again with a stable connection."), 600_000);
+      worker.current.send({ type: "load" });
+    } catch {
+      resetWorker("This browser could not start the model worker.");
+    }
+  }
+
+  function newChat() {
+    if (!chat.turns.length && !chat.draft) return composer.current?.focus();
+    const id = ++sequence.current;
+    setChats((entries) => [...entries, { id, title: "New chat", turns: [], draft: "" }].slice(-12));
+    setActive(id);
+    setNotice("");
+    composer.current?.focus();
+  }
+
+  function generate(mode: TutorMode) {
+    if (phase !== "ready" || pending.current || !worker.current) return;
+    const question = (mode === "solution" ? lastQuestion : chat.draft)?.trim();
+    if (!question) return;
+    setNotice("");
+    const history = mode === "solution" ? chat.turns.slice(0, chat.turns.findLastIndex((turn) => turn.role === "user")) : chat.turns;
+    if (mode === "discussion") {
+      patch(active, (entry) => ({
+        ...entry, draft: "", title: entry.turns.length ? entry.title : question.replace(/\s+/g, " ").slice(0, 48),
+        turns: [...entry.turns, { role: "user" as const, content: question }].slice(-80),
+      }));
+      if (asksCompleteAnswer(question)) {
+        setNotice("Use Get Solution when you want a worked answer, or ask for a hint to keep working through it.");
+        return;
+      }
+    }
+    const memory = browserMemory.read().memory;
+    const preferences = memory?.enabled ? memory.preferences : undefined;
+    const id = ++sequence.current;
+    setBusy(true);
+    pending.current = {
+      id, chat: active, mode, ticket: memory?.enabled ? memory.generation : undefined,
+      timer: window.setTimeout(() => resetWorker("Local generation timed out. Reload the model and try a shorter question."), 180_000),
+    };
+    worker.current.send({
+      type: "generate", id, mode, question, history: history.slice(-8),
+      preference: preferences ? Object.values(preferences).join(", ") : undefined,
+    });
+  }
+
+  function prepareDraft(prompt: string) {
+    patch(active, (entry) => ({
+      ...entry,
+      draft: [entry.draft, prompt].filter(Boolean).join("\n\n").slice(0, MAX_QUESTION),
+    }));
+    composer.current?.focus();
+  }
+
+  function closeDrawer() {
+    if (drawer.current?.open) drawer.current.close();
+  }
+
+  function chooseChat(id: number) {
+    setActive(id);
+    setNotice("");
+    closeDrawer();
+    composer.current?.focus();
+  }
+
+  function sidebar(mobile: boolean) {
+    return <>
+      <div className={styles.sidebarHeader}>
+        <PadhAILogo />
+        <button type="button" className={styles.iconButton} aria-label={mobile ? "Close sidebar" : "Collapse sidebar"}
+          onClick={() => mobile ? closeDrawer() : setSidebarOpen(false)}>
+          <Icon name={mobile ? "close" : "panel"} />
+        </button>
+      </div>
+      <button type="button" className={styles.newChat} onClick={() => { closeDrawer(); newChat(); }}>
+        <Icon name="plus" /> New Conversation
+      </button>
+      <nav className={styles.history} aria-label="Conversations">
+        <h2>Chat history</h2>
+        <p>Available in this tab</p>
+        {chats.some((entry) => entry.turns.length > 0)
+          ? <ul>{chats.filter((entry) => entry.turns.length || entry.draft).map((entry) => <li key={entry.id}>
+              <button type="button" aria-current={entry.id === active ? "true" : undefined} onClick={() => chooseChat(entry.id)}>
+                <Icon name="chat" /><span>{entry.title}</span>
+              </button>
+            </li>)}</ul>
+          : <p className={styles.emptyHistory}>Your conversations will appear here.</p>}
+      </nav>
+      <div className={styles.sidebarFooter}>
+        <button type="button" className={styles.settingsButton} aria-haspopup="dialog"
+          onClick={(event) => {
+            settingsReturnFocus.current = mobile ? drawerOpener.current : event.currentTarget;
+            closeDrawer();
+            setSettingsOpen(true);
+          }}>
+          <Icon name="settings" /><span>Settings</span>
+        </button>
+        <ThemeToggle />
+      </div>
+    </>;
+  }
+
+  const ready = phase === "ready";
+  const showSetup = !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
+  const status = notice || {
+    checking: "Checking browser support…",
+    unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
+    idle: "AI tutoring is under development. On-device replies require a one-time model download.",
+    loading: progress === undefined ? "Loading the on-device model…" : progress === 100
+      ? "Download complete. Initializing the model…" : `Downloading model weights: ${progress}%`,
+    ready: busy ? "PadhAI is thinking on this device…" : "On-device tutor ready.",
+  }[phase];
+
+  return <div className={styles.shell} data-sidebar={sidebarOpen}>
+    {sidebarOpen && <aside className={styles.desktopSidebar} aria-label="PadhAI sidebar">{sidebar(false)}</aside>}
+    <dialog ref={drawer} aria-label="PadhAI sidebar" className={styles.drawer}
+      onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
+      <div className={styles.drawerContent}>{sidebar(true)}</div>
+    </dialog>
+    <main id="main-content" tabIndex={-1} className={styles.workspace}>
+      <header className={styles.header}>
+        <div>
+          <button type="button" aria-label="Open sidebar" ref={drawerOpener} className={`${styles.iconButton} ${styles.mobileMenu}`}
+            onClick={() => drawer.current?.showModal?.()}><Icon name="panel" /></button>
+          {!sidebarOpen && <button type="button" aria-label="Expand sidebar" className={`${styles.iconButton} ${styles.desktopMenu}`}
+            onClick={() => setSidebarOpen(true)}><Icon name="panel" /></button>}
+          <span className={styles.workspaceName}>Tutor workspace</span>
+        </div>
+        {phase === "idle" && !notice
+          ? <button type="button" className={styles.experimental} onClick={() => setSetupOpen((open) => !open)}
+              aria-expanded={showSetup} aria-controls={showSetup ? "local-tutor-setup" : undefined}>
+              <Icon name="chip" /> Experimental AI
+            </button>
+          : <span className={styles.experimental}><Icon name="chip" /> Experimental AI</span>}
+      </header>
+
+      <div className={styles.viewport} ref={viewport}>
+        {!chat.turns.length ? <section className={styles.welcome} aria-labelledby="tutor-welcome">
+          <div className={styles.welcomeLogo}><PadhAILogoIcon className={styles.welcomeMark} /></div>
+          <h1 id="tutor-welcome">What do you want to learn today?</h1>
+          <p>Big questions, small doubts. Let&apos;s figure it out together.</p>
+          <div className={styles.starters}>
+            {starters.map((starter) => <button key={starter.icon} type="button" className={styles.starter} data-kind={starter.icon}
+              onClick={() => prepareDraft(starter.prompt)}>
+              <span className={styles.starterIcon}><Icon name={starter.icon} /></span>
+              <span className={styles.starterCopy}><strong>{starter.title}</strong><small>{starter.description}</small></span>
+              <span className={styles.starterArrow}><Icon name="arrow" /></span>
+            </button>)}
+          </div>
+        </section> : <section aria-label="Conversation" role="log" className={styles.messages}>
+          {chat.turns.map((turn, index) => <article key={index} data-role={turn.role} className={styles.message}>
+            {turn.role === "assistant" && <PadhAILogoIcon className={styles.messageLogo} />}
+            <div className={styles.messageBody}>
+              <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Worked solution" : "PadhAI"}</h2>
+              {turn.role === "user" ? <p dir="auto" className={styles.learnerText}>{turn.content}</p>
+                : <div dir="auto" className={styles.markdown}><ConversationMarkdown content={turn.content} /></div>}
+            </div>
+          </article>)}
+        </section>}
+      </div>
+
+      <div className={styles.composerDock}>
+        <div className={styles.composerInner}>
+          {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
+            <span className={styles.setupIcon}><Icon name="chip" /></span>
+            <div>
+              <h2>{phase === "unsupported" ? "On-device tutor unavailable" : "Set up experimental AI"}</h2>
+              <p>{phase === "unsupported" ? "A compatible GPU and browser are required."
+                : "Allow about 1.44 GB for the first download. Replies are generated on this device and can be inaccurate."}</p>
+              {phase === "idle" && <button type="button" className={styles.setupAction} onClick={load}>Load on-device tutor</button>}
+              {phase === "loading" && <button type="button" className={styles.setupAction}
+                onClick={() => resetWorker("Download stopped. Downloaded files may be cached.")}>Cancel download</button>}
+            </div>
+          </section>}
+          <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); generate("discussion"); }}>
+            <label htmlFor="tutor-question" className="sr-only">Ask PadhAI</label>
+            <textarea id="tutor-question" ref={composer} rows={1} maxLength={MAX_QUESTION}
+              placeholder="Ask me anything you want to learn..." value={chat.draft} onChange={(event) => {
+                const draft = event.target.value;
+                patch(active, (entry) => ({ ...entry, draft }));
+              }} />
+            <div className={styles.composerTools}>
+              <span className={styles.mode}><Icon name="chat" /> Discussion mode</span>
+              <div>
+                {ready && lastQuestion && <button type="button" className={styles.solution} disabled={busy} onClick={() => generate("solution")}>Get Solution</button>}
+                {busy ? <button type="button" className={styles.solution}
+                  onClick={() => resetWorker("Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
+                  : <button type="submit" className={styles.send} aria-label="Send" disabled={!ready || !chat.draft.trim()}><Icon name="send" /></button>}
+              </div>
+            </div>
+          </form>
+          <div className={styles.composerNotes}>
+            <p role="status">{status}</p>
+            {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
+          </div>
+          <p className={styles.privacyNotice}>Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings.</p>
+        </div>
+      </div>
+    </main>
+    {settingsOpen && <LearningDashboard localTutor onClose={() => {
+      setSettingsOpen(false);
+      window.requestAnimationFrame(() => settingsReturnFocus.current?.focus());
+    }} resumeBlocked={busy}
+      onResume={(key, generation, label, preferences) => {
+        const current = browserMemory.read().memory;
+        if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;
+        prepareDraft(resumeMessage(label, preferences));
+        setSettingsOpen(false);
+        window.requestAnimationFrame(() => composer.current?.focus());
+      }} />}
+  </div>;
+}

@@ -43,6 +43,12 @@ export function memoryStore(adapter: MemoryStorage) {
       return update((current) => current?.enabled === enabled ? current
         : { ...(current ?? emptyMemory(crypto.randomUUID())), enabled, generation: crypto.randomUUID() });
     },
+    enableForNewLearner() {
+      return update((current) => current ?? emptyMemory(crypto.randomUUID(), true));
+    },
+    clearAndPause() {
+      return update(() => emptyMemory(crypto.randomUUID(), false), true);
+    },
     clear() { return update(() => null, true); },
     deleteTopic(generation: string, key: string) {
       return update((current) => {

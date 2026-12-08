@@ -27,6 +27,18 @@ const wrong = { concept: "FIFO", outcome: "needs_practice", method: "objective",
 const correct = { ...wrong, outcome: "correct" } as const;
 
 describe("bounded browser learning memory", () => {
+  it("defaults new browser-local records on without reviving paused or cleared records", async () => {
+    const { a, b, adapter } = storage();
+    await Promise.all([a.enableForNewLearner(), b.enableForNewLearner()]);
+    expect(adapter.write).toHaveBeenCalledOnce();
+    const ticket = a.read().memory!.generation;
+    await b.remember(ticket, event());
+    await a.clearAndPause();
+    await Promise.all([b.enableForNewLearner(), b.remember(ticket, event("Trees"))]);
+    expect(a.read().memory).toMatchObject({ enabled: false, topics: [], events: [] });
+    expect(a.read().memory?.generation).not.toBe(ticket);
+  });
+
   it("requires opt-in, reopens the record, and rejects old tickets after pause, deletion and clear", async () => {
     const { a, b, adapter } = storage();
     await a.remember(randomUUID(), event());
