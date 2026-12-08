@@ -2,12 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PadhAIIntelligenceOrb } from "@/components/brand/PadhAIIntelligenceOrb";
 import { PadhAILogo, PadhAILogoIcon } from "@/components/brand/PadhAILogo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { resumeMessage, topicKey } from "@/lib/learning-memory/contract";
 import { browserMemory, rememberInBrowser } from "@/lib/learning-memory/storage";
 import { asksCompleteAnswer, MAX_QUESTION, type Turn, type TutorMode, type WorkerReply } from "@/lib/local-tutor/contract";
 import { browserCanRunTutor, createTutorWorker } from "@/lib/local-tutor/runtime";
+import { APP_TAGLINE } from "@/lib/shared/constants";
+import { AmbientBackground } from "./AmbientBackground";
 import styles from "./ConversationTutor.module.css";
 
 const LearningDashboard = dynamic(() => import("./LearningDashboard").then((mod) => mod.LearningDashboard));
@@ -30,7 +33,7 @@ const icons = {
 
 function Icon({ name }: { name: keyof typeof icons }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" width="20" height="20"><path d={icons[name]} /></svg>;
+    strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="19" height="19"><path d={icons[name]} /></svg>;
 }
 
 const starters = [
@@ -39,6 +42,7 @@ const starters = [
   { title: "Visualize a concept", description: "See how things actually work", icon: "visual", prompt: "Describe a simple sketch I can draw to understand " },
   { title: "Test my knowledge", description: "Learn by practicing", icon: "practice", prompt: "Ask me one practice question about " },
 ] as const;
+
 type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[]; draft: string };
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
@@ -235,8 +239,10 @@ export function ConversationTutor() {
         <Icon name="plus" /> New Conversation
       </button>
       <nav className={styles.history} aria-label="Conversations">
-        <h2>Chat history</h2>
-        <p>Available in this tab</p>
+        <div className={styles.historyHeader}>
+          <h2>Chat history</h2>
+          <p>Available in this tab</p>
+        </div>
         {chats.some((entry) => entry.turns.length > 0)
           ? <ul>{chats.filter((entry) => entry.turns.length || entry.draft).map((entry) => <li key={entry.id}>
               <button type="button" aria-current={entry.id === active ? "true" : undefined} onClick={() => chooseChat(entry.id)}>
@@ -260,6 +266,7 @@ export function ConversationTutor() {
   }
 
   const ready = phase === "ready";
+  const hasMessages = chat.turns.length > 0;
   const showSetup = !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
   const status = notice || {
     checking: "Checking browser support…",
@@ -271,19 +278,30 @@ export function ConversationTutor() {
   }[phase];
 
   return <div className={styles.shell} data-sidebar={sidebarOpen}>
-    {sidebarOpen && <aside className={styles.desktopSidebar} aria-label="PadhAI sidebar">{sidebar(false)}</aside>}
+    <aside
+      className={styles.desktopSidebar}
+      aria-label="PadhAI sidebar"
+      aria-hidden={!sidebarOpen}
+      inert={!sidebarOpen}
+    >
+      {sidebar(false)}
+    </aside>
     <dialog ref={drawer} aria-label="PadhAI sidebar" className={styles.drawer}
       onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
       <div className={styles.drawerContent}>{sidebar(true)}</div>
     </dialog>
     <main id="main-content" tabIndex={-1} className={styles.workspace}>
+      <AmbientBackground calm={hasMessages} />
       <header className={styles.header}>
         <div>
           <button type="button" aria-label="Open sidebar" ref={drawerOpener} className={`${styles.iconButton} ${styles.mobileMenu}`}
             onClick={() => drawer.current?.showModal?.()}><Icon name="panel" /></button>
           {!sidebarOpen && <button type="button" aria-label="Expand sidebar" className={`${styles.iconButton} ${styles.desktopMenu}`}
             onClick={() => setSidebarOpen(true)}><Icon name="panel" /></button>}
-          <span className={styles.workspaceName}>Tutor workspace</span>
+          <span className={styles.workspaceBadge}>
+            <span className={styles.statusDot} data-phase={phase} aria-hidden="true" />
+            <span className={styles.workspaceName}>Tutor workspace</span>
+          </span>
         </div>
         {phase === "idle" && !notice
           ? <button type="button" className={styles.experimental} onClick={() => setSetupOpen((open) => !open)}
@@ -294,12 +312,18 @@ export function ConversationTutor() {
       </header>
 
       <div className={styles.viewport} ref={viewport}>
-        {!chat.turns.length ? <section className={styles.welcome} aria-labelledby="tutor-welcome">
-          <div className={styles.welcomeLogo}><PadhAILogoIcon className={styles.welcomeMark} /></div>
-          <h1 id="tutor-welcome">What do you want to learn today?</h1>
-          <p>Big questions, small doubts. Let&apos;s figure it out together.</p>
+        {!hasMessages ? <section className={styles.welcome} aria-labelledby="tutor-welcome">
+          <div className={styles.welcomeStage}>
+            <PadhAIIntelligenceOrb />
+          </div>
+          <div className={`${styles.taglinePill} ${styles.welcomeDelay1}`}>
+            <span className={styles.taglineDot} aria-hidden="true" />
+            <span>{APP_TAGLINE}</span>
+          </div>
+          <h1 id="tutor-welcome" className={styles.welcomeDelay1}>What do you want to learn today?</h1>
+          <p className={styles.welcomeDelay2}>Big questions, small doubts. Let&apos;s figure it out together.</p>
           <div className={styles.starters}>
-            {starters.map((starter) => <button key={starter.icon} type="button" className={styles.starter} data-kind={starter.icon}
+            {starters.map((starter) => <button key={starter.icon} type="button" className={`${styles.starter} ${styles.starterItem}`} data-kind={starter.icon}
               onClick={() => prepareDraft(starter.prompt)}>
               <span className={styles.starterIcon}><Icon name={starter.icon} /></span>
               <span className={styles.starterCopy}><strong>{starter.title}</strong><small>{starter.description}</small></span>
@@ -307,7 +331,7 @@ export function ConversationTutor() {
             </button>)}
           </div>
         </section> : <section aria-label="Conversation" role="log" className={styles.messages}>
-          {chat.turns.map((turn, index) => <article key={index} data-role={turn.role} className={styles.message}>
+          {chat.turns.map((turn, index) => <article key={index} data-role={turn.role} data-solution={turn.solution ? "true" : undefined} className={styles.message}>
             {turn.role === "assistant" && <PadhAILogoIcon className={styles.messageLogo} />}
             <div className={styles.messageBody}>
               <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Worked solution" : "PadhAI"}</h2>
@@ -315,6 +339,11 @@ export function ConversationTutor() {
                 : <div dir="auto" className={styles.markdown}><ConversationMarkdown content={turn.content} /></div>}
             </div>
           </article>)}
+          {busy && <div className={styles.thinkingRow} aria-hidden="true">
+            <PadhAILogoIcon className={styles.messageLogo} />
+            <div className={styles.thinkingDots}><span /><span /><span /></div>
+            <span className={styles.thinkingLabel}>Synthesizing guidance…</span>
+          </div>}
         </section>}
       </div>
 
@@ -326,6 +355,11 @@ export function ConversationTutor() {
               <h2>{phase === "unsupported" ? "On-device tutor unavailable" : "Set up experimental AI"}</h2>
               <p>{phase === "unsupported" ? "A compatible GPU and browser are required."
                 : "Allow about 1.44 GB for the first download. Replies are generated on this device and can be inaccurate."}</p>
+              {phase === "loading" && progress !== undefined && (
+                <div className={styles.progressTrack} aria-hidden="true">
+                  <div className={styles.progressFill} style={{ width: `${Math.max(4, Math.min(100, progress))}%` }} />
+                </div>
+              )}
               {phase === "idle" && <button type="button" className={styles.setupAction} onClick={load}>Load on-device tutor</button>}
               {phase === "loading" && <button type="button" className={styles.setupAction}
                 onClick={() => resetWorker("Download stopped. Downloaded files may be cached.")}>Cancel download</button>}
@@ -334,7 +368,14 @@ export function ConversationTutor() {
           <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); generate("discussion"); }}>
             <label htmlFor="tutor-question" className="sr-only">Ask PadhAI</label>
             <textarea id="tutor-question" ref={composer} rows={1} maxLength={MAX_QUESTION}
-              placeholder="Ask me anything you want to learn..." value={chat.draft} onChange={(event) => {
+              placeholder="Ask me anything you want to learn..." value={chat.draft}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && ready && !busy && chat.draft.trim()) {
+                  event.preventDefault();
+                  generate("discussion");
+                }
+              }}
+              onChange={(event) => {
                 const draft = event.target.value;
                 patch(active, (entry) => ({ ...entry, draft }));
               }} />

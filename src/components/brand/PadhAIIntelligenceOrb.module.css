@@ -1,0 +1,190 @@
+.orb {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 5.75rem;
+  height: 5.75rem;
+  margin-inline: auto;
+  user-select: none;
+}
+
+.halo {
+  position: absolute;
+  inset: -14px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.26) 0%,
+    rgba(167, 139, 250, 0.08) 48%,
+    transparent 74%
+  );
+  filter: blur(8px);
+}
+
+:global(html[data-theme="light"]) .halo {
+  background: radial-gradient(
+    circle,
+    rgba(124, 58, 237, 0.16) 0%,
+    rgba(167, 139, 250, 0.07) 48%,
+    transparent 74%
+  );
+}
+
+.orbitLayer {
+  position: absolute;
+  inset: -18px;
+  width: calc(100% + 36px);
+  height: calc(100% + 36px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ringPrimary,
+.ringReverse {
+  transform-origin: 70px 70px;
+}
+
+.nodeBright {
+  fill: #e9ddff;
+}
+
+.nodeAccent {
+  fill: #a78bfa;
+}
+
+.nodeSoft {
+  fill: #8b5cf6;
+  opacity: 0.78;
+}
+
+:global(html[data-theme="light"]) .nodeBright {
+  fill: #7c3aed;
+}
+
+:global(html[data-theme="light"]) .nodeAccent {
+  fill: #6d28d9;
+}
+
+:global(html[data-theme="light"]) .nodeSoft {
+  fill: #a78bfa;
+}
+
+.coreShell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 1.15rem;
+  background: rgba(21, 21, 32, 0.92);
+  border: 1px solid rgba(196, 181, 253, 0.28);
+  box-shadow:
+    0 14px 32px -10px rgba(139, 92, 246, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+:global(html[data-theme="light"]) .coreShell {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  box-shadow:
+    0 14px 28px -10px rgba(109, 40, 217, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.coreMark {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+@media (max-width: 550px) {
+  .orb {
+    width: 4.85rem;
+    height: 4.85rem;
+  }
+
+  .coreShell {
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 1rem;
+  }
+
+  .coreMark {
+    width: 2.15rem;
+    height: 2.15rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coreShell {
+    animation: orb-float 5.4s ease-in-out infinite;
+  }
+
+  .halo {
+    animation: orb-breathe 4.8s ease-in-out infinite;
+  }
+
+  .ringPrimary {
+    animation: orb-spin 22s linear infinite;
+  }
+
+  .ringReverse {
+    animation: orb-spin-rev 32s linear infinite;
+  }
+
+  .nodeBright,
+  .nodeAccent {
+    animation: node-pulse 3.6s ease-in-out infinite;
+  }
+
+  @keyframes orb-float {
+    0%,
+    100% {
+      transform: translateY(0px);
+    }
+    50% {
+      transform: translateY(-4px);
+    }
+  }
+
+  @keyframes orb-breathe {
+    0%,
+    100% {
+      opacity: 0.65;
+      transform: scale(0.96);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+  }
+
+  @keyframes orb-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes orb-spin-rev {
+    from {
+      transform: rotate(360deg);
+    }
+    to {
+      transform: rotate(0deg);
+    }
+  }
+
+  @keyframes node-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
