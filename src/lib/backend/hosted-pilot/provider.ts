@@ -1,0 +1,40 @@
+import { readBoundedJson } from "@/lib/backend/request-body";
+import { tutorMessages } from "@/lib/local-tutor/contract";
+import { cases } from "./cases";
+
+export async function runGemma(index: number, account: string, token: string, signal: AbortSignal) {
+  const scenario = cases[index];
+  if (!scenario || !/^[a-f0-9]{32}$/iu.test(account)) throw new Error("Invalid pilot configuration.");
+  const messages = tutorMessages({
+    type: "generate", id: index, mode: scenario.mode ?? "discussion", history: scenario.history ?? [], question: scenario.question,
+  });
+  messages[0].content += `\nUse ${scenario.language} for this turn. For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words.`;
+  const body = JSON.stringify({ messages, max_completion_tokens: 512, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
+  if (Buffer.byteLength(body) > 4096) throw new Error("Pilot input exceeds its limit.");
+  const start = performance.now();
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/google/gemma-4-26b-a4b-it`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), redirect: "error", cache: "no-store",
+  });
+  const elapsedMs = () => Math.round(performance.now() - start);
+  if (!response.ok) return { upstreamStatus: response.status, elapsedMs: elapsedMs() };
+  type Completion = {
+    choices?: { message?: { content?: string; reasoning_content?: string }; finish_reason?: string }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    response?: string;
+  };
+  const raw = (await readBoundedJson(response, 32_768))?.data as (Completion & { result?: Completion }) | undefined;
+  const payload = raw?.result ?? raw;
+  const choice = payload?.choices?.[0];
+  const answer = choice?.message?.content ?? payload?.response;
+  const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+  const metrics = { inputTokens: count(payload?.usage?.prompt_tokens), outputTokens: count(payload?.usage?.completion_tokens),
+    truncated: choice?.finish_reason === "length", elapsedMs: elapsedMs() };
+  if (typeof answer !== "string" || !answer.trim() || answer.length > 4800) {
+    return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
+      envelope: Boolean(raw?.result), choices: Array.isArray(payload?.choices), textLength: typeof answer === "string" ? answer.length : null,
+      reasoningOnly: Boolean(choice?.message?.reasoning_content) };
+  }
+  return { ...metrics, answer };
+}

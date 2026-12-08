@@ -1,4 +1,4 @@
-export async function readBoundedJson(request: Request, maxBytes: number) {
+export async function readBoundedJson(request: Pick<Request, "headers" | "body">, maxBytes: number) {
   if (Number(request.headers.get("content-length")) > maxBytes) return null;
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Missing body");

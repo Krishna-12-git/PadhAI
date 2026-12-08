@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/pilot/route";
+
+const operator = "synthetic-operator-test-value-123456";
+const upstream = vi.fn<typeof fetch>();
+let ledger: string;
+
+beforeEach(async () => {
+  ledger = await mkdtemp(join(tmpdir(), "padhai-pilot-test-"));
+  vi.stubEnv("PADHAI_GEMMA_PILOT", "local");
+  vi.stubEnv("PADHAI_PILOT_OPERATOR", operator);
+  vi.stubEnv("PADHAI_PILOT_LEDGER_DIR", ledger);
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "a".repeat(32));
+  vi.stubEnv("CLOUDFLARE_WORKERS_AI_TOKEN", "synthetic-provider-token");
+  upstream.mockReset();
+  vi.stubGlobal("fetch", upstream);
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await rm(ledger, { recursive: true, force: true });
+});
+
+function request(body = '{"caseId":1}', auth = operator, origin = "http://127.0.0.1") {
+  return new Request(origin + "/api/pilot", { method: "POST", body,
+    headers: { authorization: "Bearer " + auth, "content-type": "application/json" } });
+}
+
+it("rejects hosted and unauthorized access before dispatch", async () => {
+  expect((await POST(request(undefined, "wrong"))).status).toBe(403);
+  expect((await POST(request(undefined, operator, "https://learn.example"))).status).toBe(403);
+  vi.stubEnv("VERCEL_ENV", "preview");
+  expect((await POST(request())).status).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it("rejects malformed, oversized, out-of-range and extra data", async () => {
+  for (const body of ['{"caseId":31}', '{"caseId":1,"memory":"private"}', '[]', '{']) {
+    expect((await POST(request(body))).status).toBe(400);
+  }
+  expect((await POST(request(" ".repeat(200)))).status).toBe(413);
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+it("dispatches only fixed cases once and keeps credentials out of replies", async () => {
+  upstream.mockResolvedValue(Response.json({ result: { response: "Synthetic answer", usage: { prompt_tokens: 10, completion_tokens: 5 } } }));
+  const response = await POST(request());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const reply = await response.json();
+  expect(reply).toMatchObject({ answer: "Synthetic answer", inputTokens: 10, outputTokens: 5 });
+  expect(JSON.stringify(reply)).not.toContain("synthetic-provider-token");
+  const [url, options] = upstream.mock.calls[0];
+  expect(url).toMatch(/api\.cloudflare\.com\/.*\/ai\/run\/@cf\/google\/gemma-4-26b-a4b-it$/);
+  expect(JSON.parse(String(options?.body))).toMatchObject({ stream: false, store: false, max_completion_tokens: 512,
+    messages: [{ role: "system", content: expect.stringContaining("Discussion mode") }, { role: "user", content: expect.stringContaining("nested brackets") }] });
+  expect((await POST(request())).status).toBe(429);
+  expect(upstream).toHaveBeenCalledOnce();
+});
+
+it("handles provider failure without retry and prevents overlapping dispatch", async () => {
+  const deferred = Promise.withResolvers<Response>();
+  upstream.mockReturnValue(deferred.promise);
+  const pending = POST(request());
+  await vi.waitFor(() => expect(upstream).toHaveBeenCalledOnce());
+  expect((await POST(request('{"caseId":2}'))).status).toBe(429);
+  deferred.resolve(new Response(null, { status: 429 }));
+  expect((await pending).status).toBe(429);
+  expect((await POST(request())).status).toBe(429);
+  expect(upstream).toHaveBeenCalledOnce();
+});
