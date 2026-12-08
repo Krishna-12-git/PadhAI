@@ -132,3 +132,26 @@ it("uses editable starters without starting model setup or submitting a prompt",
   expect(runtime.create).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
+
+it("displays the PadhAI tagline, toggles the desktop sidebar cleanly, and submits with Ctrl+Enter", async () => {
+  render(<ConversationTutor />);
+  expect(screen.getByText("Learn differently. Think independently.")).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "PadhAI sidebar" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.queryByRole("complementary", { name: "PadhAI sidebar" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+  expect(screen.getByRole("complementary", { name: "PadhAI sidebar" })).toBeVisible();
+
+  await start();
+  const input = screen.getByRole("textbox", { name: "Ask PadhAI" });
+  fireEvent.change(input, { target: { value: "Line 1\nLine 2" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(runtime.send).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  expect(runtime.send).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: "generate",
+    mode: "discussion",
+    question: "Line 1\nLine 2",
+  }));
+});

@@ -46,7 +46,7 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
       aria-pressed={theme === "dark"}
-      className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-lavender)]"
+      className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] shadow-sm transition-[border-color,background-color,transform,box-shadow] duration-150 hover:border-[var(--border-accent)] hover:shadow-[0_0_0_3px_var(--accent-lavender-soft)] active:scale-[0.97]"
     >
       {theme === "dark" ? (
         <>
@@ -66,7 +66,7 @@ export function ThemeToggle() {
             aria-hidden="true"
             viewBox="0 0 20 20"
             fill="currentColor"
-            className="h-3.5 w-3.5 text-[#6D28D9]"
+            className="h-3.5 w-3.5 text-[#7C3AED]"
           >
             <path d="M17.293 13.293A8 8 0 0 1 6.707 2.707a8.001 8.001 0 1 0 10.586 10.586Z" />
           </svg>

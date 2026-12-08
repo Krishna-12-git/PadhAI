@@ -6,9 +6,13 @@ import { preferences, topicKey } from "@/lib/learning-memory/contract";
 import { finishReview, revisionTopics, type Memory } from "@/lib/learning-memory/model";
 import { browserMemory, subscribeMemory } from "@/lib/learning-memory/storage";
 
-const button = "min-h-11 rounded-full border border-[var(--border-strong)] px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-lavender-strong)] disabled:opacity-50";
-const label = "flex min-w-0 flex-wrap items-center gap-2 text-sm";
-const select = "max-w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] p-2";
+const button =
+  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-alt)] px-3.5 py-2 text-sm font-semibold text-[var(--text-primary)] transition-[background-color,border-color,transform,box-shadow] duration-150 hover:border-[var(--border-accent)] hover:bg-[var(--accent-lavender-soft)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--accent-lavender-strong)] disabled:cursor-default disabled:opacity-45";
+const dangerButton =
+  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-sm font-semibold text-rose-700 dark:text-rose-200 transition-[background-color,border-color,transform] duration-150 hover:border-rose-400/60 hover:bg-rose-500/20 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--accent-lavender-strong)] disabled:cursor-default disabled:opacity-45";
+const label = "flex min-w-0 flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]";
+const select =
+  "max-w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--text-primary)]";
 const outcome = { correct: "Correct", partial: "Partly correct", needs_practice: "Needs practice" };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -95,7 +99,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
   }
 
   const savedLearning = <>
-    {memory?.enabled && !publicMode && !localTutor && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
+    {memory?.enabled && !publicMode && !localTutor && <details className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] p-3.5">
       <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
       <label className={label}>Explanation depth
         <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
@@ -119,19 +123,19 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
       </label>}
     </details>}
 
-    <section aria-labelledby="saved-topics">
-      <h3 id="saved-topics" className="font-bold">Continue learning</h3>
-      {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
+    <section aria-labelledby="saved-topics" className="space-y-2.5">
+      <h3 id="saved-topics" className="text-sm font-bold tracking-tight">Continue learning</h3>
+      {topics.length === 0 && <p className="text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
       {topics.length > 0 && <>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
-        {resumeBlocked && <p className="mt-1 text-sm">Finish the current request and send or clear any text or attached code before resuming.</p>}
+        <p className="text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
+        {resumeBlocked && <p className="text-sm text-[var(--text-secondary)]">Finish the current request and send or clear any text or attached code before resuming.</p>}
       </>}
       {[...due, ...topics.filter((topic) => !due.includes(topic))].map((topic) => {
         const key = topicKey(topic.label);
-        return <details key={key} className="mt-2 min-w-0 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
-          <summary className="cursor-pointer break-words font-semibold" dir="auto">{topic.label} <span className="text-sm font-normal">{due.includes(topic) ? "· Review due" : ""}</span></summary>
-          <p className="text-sm text-[var(--text-secondary)]">Last activity {date.format(topic.activeAt)}{topic.reviewedAt !== undefined && ` · ${topic.reviewSource === "practice" ? "Practiced" : "Marked reviewed"} ${date.format(topic.reviewedAt)}`}{topic.dueAt !== undefined && ` · Next review ${date.format(topic.dueAt)}`}</p>
-          <div className="space-y-1 break-words text-sm" dir="auto">
+        return <details key={key} className="min-w-0 space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] p-3.5">
+          <summary className="cursor-pointer break-words font-semibold" dir="auto">{topic.label} <span className="text-sm font-normal text-[var(--accent-lavender-strong)]">{due.includes(topic) ? "· Review due" : ""}</span></summary>
+          <p className="text-xs text-[var(--text-secondary)]">Last activity {date.format(topic.activeAt)}{topic.reviewedAt !== undefined && ` · ${topic.reviewSource === "practice" ? "Practiced" : "Marked reviewed"} ${date.format(topic.reviewedAt)}`}{topic.dueAt !== undefined && ` · Next review ${date.format(topic.dueAt)}`}</p>
+          <div className="space-y-1.5 break-words text-sm text-[var(--text-secondary)]" dir="auto">
             {topic.objective && <p>Suggested objective · {topic.objective}</p>}
             {topic.demonstrated && <p>Tutor observation · {topic.demonstrated}</p>}
             {topic.revisit && <p>Suggested revision · {topic.revisit}</p>}
@@ -151,7 +155,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
               <button type="button" className={button} onClick={() => void change(() => editTopic(key, (current) => ({
                 ...current, objective: undefined, demonstrated: undefined, revisit: undefined, misconceptions: [],
               }), true), "Tutor observations removed.")}>Remove tutor observations</button>}
-            {confirm === key && memory ? <button type="button" className={button}
+            {confirm === key && memory ? <button type="button" className={dangerButton}
               onClick={() => void change(() => browserMemory.deleteTopic(memory.generation, key), "Saved topic deleted.")}>Confirm topic deletion</button>
               : <button type="button" className={button} onClick={() => setConfirm(key)}>Delete topic</button>}
           </div>
@@ -160,36 +164,57 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
     </section>
   </>;
 
+  const personalizedOn = Boolean(memory?.enabled);
+
   return <dialog ref={dialog} aria-labelledby="memory-heading"
     onCancel={(event) => { event.preventDefault(); onClose(); }}
-    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-page)] p-4 text-[var(--text-primary)] shadow-xl backdrop:bg-black/50 sm:p-6">
+    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    className="animate-dialog-enter fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] shadow-[var(--shadow-elevated)] backdrop:bg-black/65 backdrop:backdrop-blur-sm sm:p-6">
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="memory-heading" tabIndex={-1} className="text-2xl font-extrabold">{dialogTitle}</h2>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
+        <h2 id="memory-heading" tabIndex={-1} className="text-xl font-extrabold tracking-tight focus:outline-none sm:text-2xl">{dialogTitle}</h2>
         <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">{dialogTitle.toLowerCase()}</span></button>
       </header>
       {localTutor && privacyView ? <section className="space-y-4">
         <button type="button" className={button} onClick={() => setPrivacyView(false)}>Back to Settings</button>
-        <p className="text-sm text-[var(--text-secondary)]">The on-device tutor can use these records in this browser. Pausing keeps them. Clearing deletes them and turns personalization off. Anyone using this browser profile may be able to read the records.</p>
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">The on-device tutor can use these records in this browser. Pausing keeps them. Clearing deletes them and turns personalization off. Anyone using this browser profile may be able to read the records.</p>
         {memory && <button type="button" className={button} onClick={exportMemory}>Download saved data</button>}
-        {status && <p role="status">{status}</p>}
+        {status && <p role="status" className="text-sm font-medium text-[var(--accent-lavender-strong)]">{status}</p>}
         {savedLearning}
       </section> : <>
-      {localTutor && <section aria-labelledby="appearance-heading" className="space-y-2">
-        <h3 id="appearance-heading" className="font-extrabold">Appearance</h3>
+      {localTutor && <section aria-labelledby="appearance-heading" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] p-4">
+        <div>
+          <h3 id="appearance-heading" className="text-sm font-bold tracking-tight">Appearance</h3>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">Switch between PadhAI dark flagship and warm light themes.</p>
+        </div>
         <ThemeToggle />
       </section>}
-      <section aria-label={localTutor ? "Privacy & Personalization" : undefined} className="space-y-5">
+      <section aria-label={localTutor ? "Privacy & Personalization" : undefined} className="space-y-4">
         {localTutor ? <>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" role="switch" aria-checked={Boolean(memory?.enabled)} className={button}
-              disabled={Boolean(unavailable || issue)} onClick={() => void change(
-                () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Personalized learning paused." : "Personalized learning enabled."
-              )}>Personalized learning <span aria-hidden="true">· {memory?.enabled ? "On" : "Off"}</span></button>
-            <button type="button" className={button} disabled={!memory && !issue} onClick={() => setConfirm("clear")}>Clear saved learning data</button>
+          <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold tracking-tight">Personalization &amp; browser storage</p>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">Save topic labels and preferences locally in this browser.</p>
+              </div>
+              <button type="button" role="switch" aria-checked={personalizedOn} className={button}
+                disabled={Boolean(unavailable || issue)} onClick={() => void change(
+                  () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Personalized learning paused." : "Personalized learning enabled."
+                )}>
+                <span aria-hidden="true" className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${personalizedOn ? "bg-[var(--accent-electric)]" : "bg-[var(--border-strong)]"}`}>
+                  <span className={`h-3 w-3 rounded-full bg-white transition-transform ${personalizedOn ? "translate-x-3" : "translate-x-0"}`} />
+                </span>
+                Personalized learning <span aria-hidden="true" className="text-[var(--text-secondary)]">· {personalizedOn ? "On" : "Off"}</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
+              <button type="button" className={button} disabled={!memory && !issue} onClick={() => setConfirm("clear")}>Clear saved learning data</button>
+              <button type="button" className="min-h-10 cursor-pointer rounded-lg px-2 text-sm font-semibold text-[var(--accent-lavender-strong)] underline-offset-4 hover:underline"
+                onClick={() => { setConfirm(undefined); setPrivacyView(true); }}>Privacy and saved data</button>
+            </div>
           </div>
         </> : <>
-          <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
               () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
@@ -199,21 +224,21 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
           </div>
         </>}
 
-        <p role="status" className="break-words text-sm">
+        <p role="status" className="break-words text-sm text-[var(--text-secondary)] empty:hidden">
           {status || (unavailable ? "Browser storage is unavailable. You can continue using the tutor."
             : issue === "version" ? "This record was written by an unsupported version. Clear it only if you want to discard it."
             : issue ? "Saved memory is unreadable. Clear it to start again."
             : localTutor ? "" : memory?.enabled ? "Memory is on." : "Memory is off. Disabling keeps saved data. Clearing removes it and turns memory off.")}
         </p>
-        {confirm === "clear" && <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm">Permanently delete saved topics, outcomes and preferences from this browser?</p>
-          <button type="button" className={button} onClick={() => void change(localTutor ? browserMemory.clearAndPause : browserMemory.clear, "Learning memory cleared and turned off.")}>Delete all saved data</button>
-          <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
+        {confirm === "clear" && <div className="space-y-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5">
+          <p className="text-sm font-medium">Permanently delete saved topics, outcomes and preferences from this browser?</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={dangerButton} onClick={() => void change(localTutor ? browserMemory.clearAndPause : browserMemory.clear, "Learning memory cleared and turned off.")}>Delete all saved data</button>
+            <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
+          </div>
         </div>}
 
-        {localTutor ? <button type="button" className="min-h-11 text-sm underline underline-offset-4"
-          onClick={() => { setConfirm(undefined); setPrivacyView(true); }}>Privacy and saved data</button>
-          : savedLearning}
+        {!localTutor && savedLearning}
       </section>
       </>}
 
