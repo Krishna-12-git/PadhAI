@@ -466,3 +466,70 @@ Gateway identifier or paid fallback, so gateway billing screenshots are
 unnecessary. Do not widen the inference token's permissions or share token,
 payment, or account identifier details. Reconfirm headroom just before any
 separately approved run.
+
+### Increment 2C.2 — Rolling provider-backed evaluation budget
+
+The owner supplied December 8, 2026 UTC dashboard evidence of approximately
+2,220 of 10,000 neurons used, Workers Free active, Workers Paid inactive, and
+no payment method on file. This is owner-provided account evidence, not an
+independent API reading. The run uses 2,500 as its conservative starting
+usage for quota accounting and direct Workers AI with no paid fallback.
+With a 4,320-neuron run ceiling, the combined accounting cap is 6,820, below
+PadhAI's 8,000-neuron daily ceiling.
+
+Cloudflare documents token-based input validation and an error when prompt
+plus response exceed the context window. Gemma's documented window is 256,000
+tokens. Reserve all 256,000 as input, including the hosted template and any
+validated predecessor context, plus the full 512-token completion limit. At
+9,091 and 27,273 neurons per million input and completion tokens, respectively,
+the rolling reservation is **2,342 neurons for one request**. The pilot has
+one dispatch in flight. It settles only when Cloudflare reports both counts
+within bounds, retains the full reserve when usage is unknown, and stops
+when the next reserve cannot fit. This preserves the 48-case dataset,
+prompts, scoring gates, and one-attempt policy. No UTF-8 estimate is used
+for the adaptive Gemma reservation.
+
+References: [model limits](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/),
+[provider context-window enforcement](https://developers.cloudflare.com/workers-ai/changelog/),
+and [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+
+**Measured result — FAIL.** The live run dispatched cases 1–24 once each.
+Case 10 was the sole usable reply and redirected the learner to fractions.
+Twenty-two non-truncated completions were unusable under the adaptive reply
+contract. This includes the nested-brackets question, the first-hint algebra
+case, and the corresponding worked-solution case. Rejected completion text
+was not retained, so the run cannot identify the precise validation failures
+or judge the factual and spoiler behavior of the hidden prose.
+
+Case 24 returned a provider failure after approximately 25 seconds, consistent
+with the configured timeout, and provided no usage. The ledger retained the
+full 2,342-neuron reserve. At 2,615 neurons debited, only 1,705 of the 4,320
+run allowance remained. Dispatching case 25 would have required a total
+reservation of 4,957, so the remaining 24 cases were left unattempted. No
+automatic retry, case replacement, or scoring change was made.
+
+Counting unusable and unattempted replies as failures, the first 30 cases
+scored **1/30** for accuracy and usefulness versus **23/30** for the previous
+Gemma run. English, Devanagari Hindi, and Roman Hinglish usable language
+scores were **1/10, 0/10, and 0/10**, compared with **10/10 per group**.
+Neither nine-case sequence (original continuation and added held-outs) ran;
+each scored **0/9** for acceptance due to missing replies, with no semantic
+evidence for follow-ups, adaptive explanations, or visual plans. No usable
+hint or worked solution was available for scoring.
+
+For the 23 attempts with provider timings, median latency was 5.839 seconds
+and nearest-rank p95 was 10.215 seconds. Including the roughly 25-second
+timeout gives an approximate attempt p95 of 19.180 seconds. The only usable
+reply took 3.466 seconds; there is no meaningful usable-reply p95 comparison
+with the 6.843-second baseline. Both overall quality and latency acceptance
+remain unmet.
+
+Cloudflare reported 11,572 input and 5,723 completion tokens for 23 attempts,
+approximately 261.284 neurons at published rates. Local rounded settlement
+was 273 plus the 2,342 unknown reservation. The 2,615 debit is a conservative
+ledger value, not an account meter reading. The next increment should add
+safe validation failure categories, verify a provider-supported output
+contract or a separately validated prose path with optional visuals, and
+test this offline before proposing another authorized run. Do not tune on
+held-out answers or expose hosted inference publicly. Prioritized semantic
+teaching evaluation remains open.

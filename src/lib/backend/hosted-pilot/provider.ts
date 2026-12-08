@@ -9,7 +9,8 @@ export const models = {
 } as const;
 
 export const COMPLETION_LIMIT = 512;
-export const ADAPTIVE_INPUT_LIMIT = 8192;
+const ADAPTIVE_INPUT_LIMIT = 8192;
+export const GEMMA_CONTEXT_LIMIT = 256_000;
 
 export async function runPilot(index: number, account: string, token: string, signal: AbortSignal,
   model: keyof typeof models, liveHistory: Turn[], reserve?: (neurons: number) => Promise<void>, adaptive = false) {
@@ -33,9 +34,10 @@ export async function runPilot(index: number, account: string, token: string, si
   }
   const body = JSON.stringify({ messages, max_completion_tokens: COMPLETION_LIMIT, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
   if (Buffer.byteLength(body) > (adaptive ? ADAPTIVE_INPUT_LIMIT : 4096)) throw new Error("Pilot input exceeds its limit.");
-  // Qwen uses byte-level tokenization. Reserve one token per serialized byte
-  // plus a margin for the provider's chat-template tokens.
-  if (reserve) await reserve(pilotNeurons(model, Buffer.byteLength(body) + 128, COMPLETION_LIMIT));
+  // For adaptive Gemma, reserve its documented context window as input,
+  // plus the full completion cap to conservatively cover provider framing.
+  const reservedInput = adaptive ? GEMMA_CONTEXT_LIMIT : Buffer.byteLength(body) + 128;
+  if (reserve) await reserve(pilotNeurons(model, reservedInput, COMPLETION_LIMIT));
   const start = performance.now();
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${models[model]}`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

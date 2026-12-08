@@ -123,7 +123,7 @@ it("requires a same-day reservation for adaptive Gemma and preserves validated s
   upstream.mockImplementation(async () => Response.json({ result: { response: JSON.stringify({
     prose: "The angle changes during the day.", kind: "explanation", topic: "shadow",
     learning: { strategy: "analogy" }, visualIntent: "diagram", diagram: { bad: true },
-  }) } }));
+  }), usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
   const response = await POST(request('{"caseId":40}'));
   expect(response.status).toBe(200);
   const result = await response.json();
@@ -162,11 +162,11 @@ it("fits all 48 adaptive cases within the frozen provider request bounds", async
   stubAdaptiveQuota();
   upstream.mockImplementation(async () => Response.json({ result: { response: JSON.stringify({
     kind: "explanation", prose: "x".repeat(420), learning: { strategy: "concept" },
-  }) } }));
+  }), usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
   for (let id = 1; id <= 48; id++) {
     // Explicit solution cases need a worked reply kind even in this transport fixture.
     if ([7, 17, 27, 45].includes(id)) {
-      upstream.mockResolvedValueOnce(Response.json({ result: { response: '{"kind":"solution","prose":"Synthetic worked response."}' } }));
+      upstream.mockResolvedValueOnce(Response.json({ result: { response: '{"kind":"solution","prose":"Synthetic worked response."}', usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
     }
     const result = await POST(request(JSON.stringify({ caseId: id })));
     expect(result.status, `case ${id}`).toBe(200);
@@ -177,4 +177,16 @@ it("fits all 48 adaptive cases within the frozen provider request bounds", async
     expect(Buffer.byteLength(body)).toBeLessThanOrEqual(8192);
     expect(JSON.parse(body)).toMatchObject({ max_completion_tokens: 512, stream: false, store: false });
   }
+});
+
+
+it("holds Gemma's full context-window reservation when usage cannot be reconciled", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect((await POST(request())).status).toBe(502);
+  const denied = await POST(request('{"caseId":2}'));
+  expect(denied.status).toBe(429);
+  expect(await denied.json()).toMatchObject({ error: "Pilot allowance exhausted." });
+  expect(upstream).toHaveBeenCalledOnce();
 });

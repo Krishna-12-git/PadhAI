@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { adaptiveCases, cases } from "@/lib/backend/hosted-pilot/cases";
 import type { Turn } from "@/lib/local-tutor/contract";
-import { ADAPTIVE_INPUT_LIMIT, COMPLETION_LIMIT, pilotNeurons, runPilot } from "@/lib/backend/hosted-pilot/provider";
+import { GEMMA_CONTEXT_LIMIT, COMPLETION_LIMIT, pilotNeurons, runPilot } from "@/lib/backend/hosted-pilot/provider";
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { jsonError, jsonOk } from "@/lib/backend/response";
 
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   const caseId = data.caseId;
   const utcDay = new Date().toISOString().slice(0, 10);
   const accountUsage = Number(env.PADHAI_PILOT_ACCOUNT_NEURONS);
-  const runLimit = adaptive ? scenarios.length * pilotNeurons(model, ADAPTIVE_INPUT_LIMIT + 128, COMPLETION_LIMIT) : 5_000;
+  const runLimit = adaptive ? 4_320 : 5_000;
   const allowance = Math.min(runLimit, 8_000 - Math.ceil(accountUsage));
   if (budgeted && (env.PADHAI_PILOT_QUOTA_DAY !== utcDay ||
       !env.PADHAI_PILOT_ACCOUNT_NEURONS?.trim() || !Number.isFinite(accountUsage) || accountUsage < 0 || allowance <= 0)) {
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
     }
     if (budgeted && "inputTokens" in result && result.inputTokens != null && result.outputTokens != null) {
       const actual = pilotNeurons(model, result.inputTokens, result.outputTokens);
-      if (actual > reserved || result.outputTokens > COMPLETION_LIMIT ||
+      if (actual > reserved || result.outputTokens > COMPLETION_LIMIT || (adaptive && result.inputTokens > GEMMA_CONTEXT_LIMIT) ||
           (result.reasoningTokens != null && result.reasoningTokens > result.outputTokens)) {
         await saveBudget(allowance);
         return jsonError("Provider usage exceeded its declared budget bounds.", 429);
