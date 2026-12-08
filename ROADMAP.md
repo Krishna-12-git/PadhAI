@@ -649,3 +649,11 @@ release occurred during this preflight.
 Wrangler 4.171.1 passed a deployment dry run with the SQLite Durable Object
 binding and `BETA_ENABLED=0`. A scoped Wrangler authorization is the next
 required deployment step.
+
+The owner confirmed the first tester is an adult connecting from India and
+authorized scoped Wrangler deployment. The quota Worker was deployed to the
+existing Workers Free account with `BETA_ENABLED=0` and a server-side
+authentication secret. An anonymous probe returned 403, and an authenticated
+reservation probe returned 503 with no reservation created. Vercel CLI
+authorization is the remaining provisioning step before setting the
+branch-specific Preview variables. No inference was dispatched.
