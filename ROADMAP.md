@@ -657,3 +657,21 @@ authentication secret. An anonymous probe returned 403, and an authenticated
 reservation probe returned 503 with no reservation created. Vercel CLI
 authorization is the remaining provisioning step before setting the
 branch-specific Preview variables. No inference was dispatched.
+
+**Activated and browser-verified for the restricted preview.** The owner
+redeemed the India adult-tester invite. Four live Cloudflare Gemma replies
+were displayed through the Vercel composer without downloading a browser
+model. Discussion gave an appropriate first algebra hint without the final
+answer and used the earlier equation in a balance-scale follow-up. A direct
+request for the full answer was redirected to Get Solution. The explicit
+action after that request returned a correct worked result of x = 7. The
+same action immediately after a hint-only follow-up returned another hint
+under the worked-solution label. Solution intent must override the earlier
+hint restriction, and the UI must accurately label incomplete worked replies.
+Inline and display LaTeX delimiters were visible as literal text.
+
+Shared quota reserve and settlement returned 204 on the deployed Worker
+before any inference. The dashboard showed about 2.56k daily neurons at
+activation. This was a short functional verification, not a new benchmark.
+Public access remains gated by broader teaching and mode-adherence evaluation,
+eligible audiences and regions, and production privacy and abuse review.
