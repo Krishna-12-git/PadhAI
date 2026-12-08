@@ -533,3 +533,58 @@ contract or a separately validated prose path with optional visuals, and
 test this offline before proposing another authorized run. Do not tune on
 held-out answers or expose hosted inference publicly. Prioritized semantic
 teaching evaluation remains open.
+
+### Increment 2D — Cloud-hosted conversational response reliability
+
+**Implemented and verified for the restricted pilot. Public acceptance
+pending.** Increment 2C.2's required JSON envelope made a format failure
+fatal to an otherwise usable reply. The 22 rejected completions were not
+retained, so their exact syntax and pedagogical content cannot be recovered.
+The Gemma adapter now asks for natural text first, followed by an optional
+separate metadata trailer. It accepts safe standalone prose and recognizes
+the previous object shape. Learning observations, diagrams, and traces are
+validated separately. Fixed diagnostic labels distinguish unusable prose,
+truncation, and dropped supplemental fields without logging the contents of
+either prompts or replies. The normal reply has the prose/topic shape used
+by the current chat. No browser-to-provider path, hosted composer control,
+local-memory transfer, or public route was enabled.
+
+**December 8 restricted live evidence.** Seven allowlisted synthetic cases
+(1, 11, 26, 27, and the 31–33 chain) each produced conversational text on the
+first attempt. The baseline was the earlier owner-confirmed Workers Free
+account and same-UTC-day dashboard evidence, rounded conservatively to 2,500
+and carried forward with the full 2,615 prior ledger debit, including the
+unreconciled request. The new starting amount of 5,400 included additional
+margin and left a 2,600-neuron cap. The pilot reserved 2,342 before every
+dispatch. Cloudflare returned 3,877 input and 1,752 completion tokens,
+approximately 83.03 neurons at published rates. The rounded ledger charged
+87 neurons and retained no outstanding reservation. Latency was
+3.77–9.36 seconds, median 6.25 seconds. Seven cases are a smoke test, not a
+repeat of the 48-case benchmark or a teaching-quality acceptance result.
+
+The bracket explanation correctly used LIFO. The Devanagari Hindi interest
+comparison and Roman Hinglish worked percentage solution were correct.
+The hint withheld the final number but gave more guidance than the requested
+first hint. The balloon discussion retained context and shifted from a
+dancing-people analogy to a syringe; the initial explanation led with
+kinetic theory without directly completing the pressure/volume explanation.
+Several learning observations were dropped and the run produced no diagrams
+or traces. The Hindi reply split the metadata separator across two lines,
+which let metadata through as prose. That exact format is now covered by a
+deterministic regression test and stripped; no second live call was made.
+
+**Public deployment gate.** Use the existing Vercel UI with a server-only,
+authenticated proxy and an atomic shared quota ledger, for example a
+[SQLite-backed Durable Object on Workers Free](https://developers.cloudflare.com/durable-objects/platform/limits/).
+The ledger should retain only short-lived meter, rate-limit, and idempotency
+records. Keep provider secrets server-side and restrict the first hosted
+preview to authorized testers. Prove cross-instance rate limits, deny-by-default
+behavior on missing quota or storage, timeout and cancellation handling, and
+a global kill switch. Set technical capacity below free limits without
+changing pedagogical rules. Confirm target age, region, Gemma license,
+hosting-plan eligibility, and child-data obligations before exposing learner
+input. Disclose [Workers AI processing and retention exceptions](https://developers.cloudflare.com/workers-ai/platform/data-usage/),
+send only the current conversation under an explicit hosted disclosure,
+and keep saved learning memory local. The next approval should cover that
+restricted online beta and acceptance concurrently across devices. Public
+rollout remains gated on its results and separate owner approval.

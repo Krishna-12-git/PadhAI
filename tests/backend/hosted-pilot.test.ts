@@ -190,3 +190,18 @@ it("holds Gemma's full context-window reservation when usage cannot be reconcile
   expect(await denied.json()).toMatchObject({ error: "Pilot allowance exhausted." });
   expect(upstream).toHaveBeenCalledOnce();
 });
+
+it("returns plain text through the standard tutor reply shape without forwarding malformed metadata", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockResolvedValue(Response.json({ result: {
+    response: "Most recent opener closes first.\n---PADHAI-DATA---\n{MALFORMED_PRIVATE",
+    usage: { prompt_tokens: 510, completion_tokens: 30 },
+  } }));
+  const result = await POST(request());
+  expect(result.status).toBe(200);
+  const payload = await result.json();
+  expect(payload.reply).toEqual({ prose: "Most recent opener closes first." });
+  expect(payload.diagnostics).toMatchObject({ metadata: "invalid" });
+  expect(JSON.stringify(payload)).not.toContain("MALFORMED_PRIVATE");
+});

@@ -1,7 +1,7 @@
 import { readBoundedJson } from "@/lib/backend/request-body";
-import { tutorMessages, type Turn } from "@/lib/local-tutor/contract";
+import { tutorMessages, type Turn, type TutorReply } from "@/lib/local-tutor/contract";
 import { adaptiveCases, cases } from "./cases";
-import { adaptiveTurn, parseAdaptiveReply } from "./adaptive";
+import { adaptiveTurn, inspectAdaptiveReply } from "./adaptive";
 
 export const models = {
   gemma: "@cf/google/gemma-4-26b-a4b-it",
@@ -62,13 +62,16 @@ export async function runPilot(index: number, account: string, token: string, si
   if (typeof answer !== "string" || !answer.trim() || answer.length > (adaptive ? 9600 : 4800)) {
     return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
       envelope: Boolean(raw?.result), choices: Array.isArray(payload?.choices), textLength: typeof answer === "string" ? answer.length : null,
-      reasoningOnly: Boolean(choice?.message?.reasoning_content) };
+      reasoningOnly: Boolean(choice?.message?.reasoning_content),
+      ...(adaptive ? { diagnostics: { rejection: "provider_text_missing_or_out_of_bounds" } } : {}) };
   }
   if (candidate) {
-    const reply = parseAdaptiveReply(answer, scenario.question, mode, candidate.context, token, scenario.traceSource);
-    if (!reply || metrics.truncated) return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const };
-    const { replay, ...visible } = reply;
-    return { ...metrics, answer: visible.prose, adaptive: visible, ledgerReply: JSON.stringify(replay) };
+    const parsed = inspectAdaptiveReply(answer, scenario.question, mode, candidate.context, token, scenario.traceSource);
+    if (!parsed.reply || metrics.truncated) return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
+      diagnostics: { format: parsed.diagnostics?.format ?? parsed.format, rejection: metrics.truncated ? "truncated" : parsed.rejection } };
+    const { replay, ...visible } = parsed.reply;
+    const reply: TutorReply = { prose: visible.prose, topic: visible.topic };
+    return { ...metrics, answer: reply.prose, reply, adaptive: visible, diagnostics: parsed.diagnostics, ledgerReply: JSON.stringify(replay) };
   }
   return { ...metrics, answer, ledgerReply: undefined };
 }

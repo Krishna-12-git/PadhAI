@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const model = env.PADHAI_PILOT_MODEL === "qwen" ? "qwen" : "gemma";
   if (adaptive && model !== "gemma") return jsonError("Adaptive pilot requires Gemma.", 403);
   const budgeted = adaptive || model === "qwen";
-  const run = adaptive ? "gemma-adaptive" : model;
+  const run = adaptive ? "gemma-text" : model;
   const caseId = data.caseId;
   const utcDay = new Date().toISOString().slice(0, 10);
   const accountUsage = Number(env.PADHAI_PILOT_ACCOUNT_NEURONS);

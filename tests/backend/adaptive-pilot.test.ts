@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { adaptiveTurn, parseAdaptiveReply } from "@/lib/backend/hosted-pilot/adaptive";
+import { adaptiveTurn, inspectAdaptiveReply, parseAdaptiveReply } from "@/lib/backend/hosted-pilot/adaptive";
 
 const english = { language: "English", script: "Latin" } as const;
 const opening = "I think magnetic force only pulls.";
@@ -50,4 +50,33 @@ it("accepts only valid educational trace steps against explicit source", () => {
   expect(parseAdaptiveReply(value, "trace", "discussion", ctx, "", "total = 0")?.walkthrough?.origin).toBe("illustrative");
   expect(parseAdaptiveReply(value, "trace", "discussion", ctx, "")?.walkthrough).toBeUndefined();
   expect(parseAdaptiveReply(value, "trace", "discussion", ctx, "", "\n")?.walkthrough).toBeUndefined();
+});
+
+it("accepts conversational text and drops a broken metadata trailer without exposing it", () => {
+  const ctx = { history: [], language: english };
+  const result = inspectAdaptiveReply("The gas contracts as it cools.\n---PADHAI-DATA---\n{broken", "Why?", "discussion", ctx, "");
+  expect(result.reply?.prose).toBe("The gas contracts as it cools.");
+  expect(result.diagnostics).toMatchObject({ format: "text_with_metadata", metadata: "invalid" });
+  expect(inspectAdaptiveReply("Pressure stays roughly constant.", "Why?", "discussion", ctx, "").reply?.kind).toBe("explanation");
+  expect(inspectAdaptiveReply("Divide by three to get seven.", "Solve.", "solution", ctx, "").reply?.kind).toBe("solution");
+});
+
+it("classifies protected prose and bad envelopes without exposing their contents", () => {
+  const ctx = { history: [], language: english };
+  for (const [source, expected] of [
+    ['```json\n{"kind":"explanation"}\n```', "missing_prose"],
+    ["<script>PRIVATE</script>", "protected_prose"],
+    ["Secret is PRIVATE.", "protected_prose"],
+  ]) {
+    const result = inspectAdaptiveReply(source, "Why?", "discussion", ctx, "PRIVATE");
+    expect(result).toMatchObject({ rejection: expected });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+  }
+});
+
+it("strips the split metadata marker observed in the Hindi pilot", () => {
+  const input = 'मूलधन पर ब्याज लगता है।\n\n---\nPADHAI-DATA---\n{"learning":{"strategy":"example-based"}}';
+  const result = inspectAdaptiveReply(input, "कैसे?", "discussion", { history: [] }, "");
+  expect(result.reply?.prose).toBe("मूलधन पर ब्याज लगता है।");
+  expect(result.diagnostics).toMatchObject({ metadata: "parsed", learning: "dropped" });
 });
