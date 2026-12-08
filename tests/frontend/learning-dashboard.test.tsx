@@ -253,3 +253,17 @@ it("reports a rejected write while preserving a successful tutor response", asyn
   expect(await screen.findByText(/Learning progress could not be saved/)).toBeVisible();
   expect(state()).toEqual(before);
 });
+
+it("keeps public Settings compact and opens privacy as a separate view", async () => {
+  seed();
+  const user = userEvent.setup();
+  render(<LearningDashboard publicMode onClose={vi.fn()} onResume={vi.fn()} resumeBlocked={false} />);
+  const settings = within(screen.getByRole("dialog", { name: "Settings" }));
+  expect(settings.getByRole("switch", { name: "Personalized learning" })).toBeChecked();
+  expect(settings.queryByText("Continue learning")).toBeNull();
+  await user.click(settings.getByRole("button", { name: "Privacy and saved data" }));
+  const privacy = within(screen.getByRole("dialog", { name: "Privacy and saved data" }));
+  expect(privacy.getByRole("button", { name: "Download saved data" })).toBeVisible();
+  await user.click(privacy.getByRole("button", { name: "Back to Settings" }));
+  expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
+});
