@@ -411,7 +411,7 @@ margin is a local estimate; a provider-backed bound was not established.
 The full reservation would require account usage at or below 3,680 neurons
 under the 8,000-neuron application cap.
 
-Quality verdict: preflight failed; model quality was not evaluated. No new
+Preflight status: blocked before dispatch. Model quality was not evaluated. No new
 scores, latency, provider usage, visual semantics, or representative reply
 failures were measured. The previous Gemma baseline remains 23/30 accuracy
 and usefulness, 8/9 unseen sequential cases, and 6.843 seconds p95. The
@@ -427,3 +427,42 @@ template (or a provider-enforced hard input cap), and reconfirm Workers Free,
 no paid fallback, and same-day neuron headroom through authorized read-only
 account evidence. Then repeat the preflight before dispatching the frozen
 48-case run.
+
+### Increment 2C.1 — Offline token accounting and CI
+
+**Deferred with explicit blocker.** No inference was dispatched. An offline
+probe captured all 48 request bodies from the existing adapter with fetch
+mocked, rendered them with the official Google
+[Gemma tokenizer and chat template](https://huggingface.co/google/gemma-4-26B-A4B-it/tree/4d7ae4984b7db7de8f8457170b3f1a419ee76d52),
+and counted tokens with the existing Transformers.js dependency. The template
+includes the system instructions, response contract, history, turn delimiters,
+and generation prefix with thinking disabled. Template framing added 18–38
+tokens relative to counting the message contents individually in this probe.
+
+- 39 fixed inputs: 464–990 tokens each, 20,494 total.
+- Nine chained inputs: 495–754 tokens each with mocked predecessors, 5,685 total.
+  Cases 32, 33, 35, 36, 38, 39, 41, 42, and 43 depend on live predecessor prose
+  and validated learner observations. Their final prompts cannot be counted yet.
+- At the [published rates](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+  of 9,091 input and 27,273 completion neurons per million tokens, the measured
+  fixture reserves 931 neurons after rounding up per request and reserving all
+  512 completion tokens each. This is an offline measurement, not hosted usage
+  or a safe worst-case reservation.
+
+The [Workers AI model spec](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)
+documents the completion limit and a 256,000-token context window. It does not
+identify the deployed tokenizer/template revision or provide evidence for an
+8,320-token input bound. The context window alone gives a gross ceiling of
+112,416 neurons across 48 requests (assuming up to 256,000 input tokens and
+512 completion tokens per request), outside the cap. The proposed 4,320 remains
+unverified. Do not dispatch until the hosted template and tokenizer can be
+matched for a pre-dispatch hard ceiling, or the provider enforces a suitable
+input-token cap. Preserve all 48 cases and the original quality gates.
+
+Minimum same-day account evidence is a cropped Workers AI usage view showing
+the current UTC-day neuron total and a cropped Workers plan or subscription
+view showing Workers Free. The pilot targets direct Workers AI without a
+Gateway identifier or paid fallback, so gateway billing screenshots are
+unnecessary. Do not widen the inference token's permissions or share token,
+payment, or account identifier details. Reconfirm headroom just before any
+separately approved run.
