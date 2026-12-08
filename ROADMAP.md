@@ -10,6 +10,9 @@ implementation evidence. Functional acceptance requires the real integration.
 
 | Commit | Scope | Status and evidence |
 | --- | --- | --- |
+| `13fa985` | Premium UI 2.0 public demo | Completed and verified. PR #4 merged into main, and Vercel deployment `BAU1brcoZeXMevkKtRKbqTtXz6QR` succeeded. Hosted AI remains disabled. |
+| `a9e9fc5` | Conversation-first public demo | Completed and verified. Superseded the deterministic Learning Lab as the public entry point. |
+| `bba07ce` | Phase 11 natural multilingual interaction | Completed and verified for the implementation checkpoint. Genuine multilingual recognition and audible speech quality remain open. |
 | `cd9222a` | v2 tutor and conversational workspace | Completed and verified. Discussion, bounded context, and explicit Get Solution have automated regression coverage. Semantic spoiler prevention and language consistency remain open. |
 | `d986243` | Coding workspace | Completed and verified. Editor drafts, language loading and code-context isolation have regression coverage. |
 | `07b0d90` | Secure execution integration | Implemented but awaiting functional verification. Mocked execution and unconfigured-worker behavior were verified. No genuine execution acceptance. |
@@ -149,8 +152,7 @@ viable zero-additional-cost architecture.
 
 ## Natural multilingual interaction
 
-**Completed and verified for the implementation checkpoint.** Phase 11 is
-uncommitted on `feature/padhai-v2-natural-interaction` from `e9384cb`.
+**Completed and verified for the implementation checkpoint.** Phase 11 was checkpointed at `bba07ce`.
 Explicit reply preferences distinguish English, Hindi in Devanagari, Romanized
 Hindi, and Hinglish. New explicit choices override the active session preference.
 Opted-in resume can apply a saved Hindi script choice. Browser playback uses
@@ -188,12 +190,12 @@ review recursion and dynamic programming semantics, and cover Phase 4 failure pa
 and uncovered branches. Accept with targeted engine tests, guided and worked
 playback regressions, and small live-provider evaluations.
 
-## Public deterministic release
+## Historical public deterministic release
 
-**Implemented and awaiting deployment acceptance.** Phase 12B is on
-`feature/padhai-v2-public-release`, based on `bba07ce`. Production and
-preview deny both tutor endpoints and the provider wrapper. The public
-Learning Lab offers curated Stacks and Linear Search lessons, deterministic
+**Completed and verified for its historical release scope.** Phase 12B was
+checkpointed at `36bbd46` and shipped before the conversation-first demo
+superseded it. Production and preview denied both tutor endpoints and the
+provider wrapper. The historical Learning Lab offered curated Stacks and Linear Search lessons, deterministic
 objective practice and walkthroughs, browser-local memory, the five-language
 editor, optional local speech playback, and the scripted Binary Search Lab.
 The legacy tutor remains restricted to explicitly enabled local development.
@@ -212,7 +214,7 @@ approved pilot. Implement server-issued owner-bound session handles and use
 one shared atomic store to acquire a generation lease, record an idempotency
 key, reserve project and learner capacity, compare-and-set session revision,
 and release the lease. Keep session TTLs and byte caps. Use controlled failure
-when the store or budget is unavailable and keep curated learning available.
+when the store or budget is unavailable and keep the conversation workspace usable without hosted AI.
 Test alternating instances, duplicate jobs, resets during requests, lease
 expiry, failover, and exhausted quotas. Consider Upstash Redis’s recurring
 free tier (one database, 250 MB, 10 GB and 500k commands per month) without a
@@ -242,7 +244,7 @@ learning goals and validation.
 
 ## Product recovery — conversation-first PadhAI
 
-**In progress.** PadhAI opens into a general-purpose conversational tutor for programming, mathematics, science, and other learning questions. Discussion remains the default. Worked answers require Get Solution. The solo editor, scripted Binary Search Lab, fixed lesson navigation, and the deterministic public lab as the product entry point are superseded directions. The compiler and native runtime tracing remain archived. Preserve reusable visualization, walkthrough, assessment, multilingual and voice engines for separately reviewed increments.
+**Completed and verified for the public demo scope.** PadhAI opens into a general-purpose conversational tutor for programming, mathematics, science, and other learning questions. Discussion remains the default. Worked answers require Get Solution. The solo editor, scripted Binary Search Lab, fixed lesson navigation, and the deterministic public lab as the product entry point are superseded directions. The compiler and native runtime tracing remain archived. Preserve reusable visualization, walkthrough, assessment, multilingual and voice engines for separately reviewed increments.
 
 Increment 1 keeps browser-local inference experimental and evaluates the pinned Qwen3-1.7B ONNX q4f16 conversion using a dedicated browser worker. The learner explicitly starts the approximately 1.44 GB first download. Generation runs on the device, with no remote-provider fallback. The public Gemini gate remains in force. Browser-local learning memory defaults on only for new learners with safe cross-tab storage. Existing pause settings survive, and clearing saved data keeps memory paused. Chat history stays separate and only lasts while the tab remains open.
 
@@ -300,6 +302,46 @@ Public demo approval covers the workspace and its disclosures. Neither hosted mo
 
 ### Increment 2 — Premium UI 2.0 & Motion Experience
 
-**Completed and verified on `feature/padhai-premium-ui-motion` (pending preview acceptance and owner merge approval).** Upgrades the conversation-first PadhAI workspace with a flagship obsidian-and-violet dark theme (`#09090F` canvas, `#0E0E16` sidebar, `#151520` elevated surfaces, `#A78BFA`/`#8B5CF6`/`#C4B5FD` accents), an equally refined warm cream-and-lavender light theme, and a unified CSS motion system honoring `prefers-reduced-motion`. Adds the compact `PadhAIIntelligenceOrb` welcome emblem with orbital rings and connected nodes, a lightweight `AmbientBackground` (dotted grid, radial ambient blooms, drifting violet particles, and desktop pointer-responsive spotlight that dims during active conversations), staggered non-blocking welcome entrance animations, refined starter cards, smooth desktop sidebar collapse/expand, a next-generation translucent floating composer (`Cmd/Ctrl+Enter` + multiline preservation), refined active conversation typography and Settings modal surfaces, and preserves all privacy controls, experimental AI disclosures, and disabled-AI production gates.
+**Completed and verified in production.** Owner-approved [PR #4](https://github.com/Krishna-12-git/PadhAI/pull/4) merged at `13fa985b35fdd98303cffac6ccc8f634bfdbb385`. [Vercel production deployment](https://vercel.com/mind-bridge7/padh-ai/BAU1brcoZeXMevkKtRKbqTtXz6QR) succeeded for that revision. The public domain served the UI 2.0 welcome orb, the experimental AI and browser-local personalization disclosures, health `200` with Gemini disabled, and `403` from both tutor routes and the hosted pilot. The release Upgrades the conversation-first PadhAI workspace with a flagship obsidian-and-violet dark theme (`#09090F` canvas, `#0E0E16` sidebar, `#151520` elevated surfaces, `#A78BFA`/`#8B5CF6`/`#C4B5FD` accents), an equally refined warm cream-and-lavender light theme, and a unified CSS motion system honoring `prefers-reduced-motion`. Adds the compact `PadhAIIntelligenceOrb` welcome emblem with orbital rings and connected nodes, a lightweight `AmbientBackground` (dotted grid, radial ambient blooms, drifting violet particles, and desktop pointer-responsive spotlight that dims during active conversations), staggered non-blocking welcome entrance animations, refined starter cards, smooth desktop sidebar collapse/expand, a next-generation translucent floating composer (`Cmd/Ctrl+Enter` + multiline preservation), refined active conversation typography and Settings modal surfaces, and preserves all privacy controls, experimental AI disclosures, and disabled-AI production gates.
 
 Verification passed all 301 automated tests across 29 files, `eslint`, `tsc --noEmit`, `npm audit` (0 production and dev vulnerabilities), and the Turbopack production build. Headless Chromium checks against the production server verified `0` console errors and `0` horizontal overflow across `1440×900`, `1024×768`, `768×1024`, and `390×844` viewports in both dark and light themes, `mindbridge-theme` persistence across reloads, `prefers-reduced-motion: reduce` suppression, starter draft population without starting model downloads, `/api/health` (`200`, Gemini disabled) and `/api/tutor`, `/api/tutor/v2`, `/api/pilot` (`403`), and a synthetic mocked-worker active conversation fixture.
+
+### Adaptive visual teaching
+
+**Planned — owner-approved requirements, not implemented.** PadhAI remains a
+conversation-first AI tutor. Ordinary questions get natural conversational
+explanations. When a visual helps, the tutor automatically draws inside the
+relevant reply. Start with a blank board and progressively leave digital ink with
+a visible moving pen. Use natural handwriting, mathematical notation, and
+multiple ink colors. Synchronize explanation segments with drawing progress.
+Support step-by-step trees, recursion, graphs, algorithms, mathematics, and
+science. Follow-up turns can add to, correct, or highlight the existing board.
+
+Reuse the validated visualization plans and deterministic educational frames
+where they fit. Keep educational traces clearly identified as explanations and
+preserve Discussion Mode limits on worked answers. Support light and dark
+themes, keyboard navigation, reduced motion, and meaningful text alternatives.
+Keep the experience in chat, without a drawing button, separate whiteboard,
+static generated image, or paid image-generation service.
+
+### Proposed next increment — tutor reliability and visual intent
+
+**Planned — implementation subject to owner approval.** Test whether explicit,
+bounded learner state and targeted checks improve teaching quality on the same
+model. Reuse existing language and mode rules, the local synthetic pilot, and
+visualization validation. Keep a small per-conversation record of subject,
+objective, response language/script, learner evidence, and the last teaching
+approach. Give the new turn priority and clear stale state on topic changes.
+Use a bounded reply contract for prose and optional visual intent. Reuse
+supported semantic plans in test fixtures. Drop malformed or premature visual
+plans while preserving valid prose. Keep renderer and ink implementation for a
+separate increment.
+
+Compare the candidate to recorded baselines using the original 30 cases, nine
+sequential turns, and held-out cases for topic resets, language switches,
+misconceptions, and problem spoilers. Before any newly approved synthetic live
+dispatch, confirm free eligibility, quota headroom, and worst-case reservations.
+Keep the original 27/30 accuracy and usefulness gate and the 15-second p95
+latency gate, score missing responses as failures, and check language, adaptive
+follow-ups, hint leakage, explicit solution quality, and semantic plan validity.
+Passing a fixture or a restricted pilot does not authorize public hosted access.
