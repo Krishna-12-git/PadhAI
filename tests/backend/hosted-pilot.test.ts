@@ -88,3 +88,29 @@ it("uses the preceding live reply for the next synthetic turn", async () => {
     { role: "user", content: "Does that mean some gas escaped?" },
   ]);
 });
+
+it("requires dated Qwen quota evidence and keeps the reservation on failed dispatch", async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  vi.stubEnv("PADHAI_PILOT_MODEL", "qwen");
+  expect((await POST(request())).status).toBe(403);
+  vi.stubEnv("PADHAI_PILOT_QUOTA_DAY", day);
+  vi.stubEnv("PADHAI_PILOT_ACCOUNT_NEURONS", "7700");
+  upstream.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect((await POST(request())).status).toBe(502);
+  expect((await POST(request('{"caseId":2}'))).status).toBe(429);
+  expect(upstream).toHaveBeenCalledOnce();
+});
+
+it("reports provider reasoning tokens without returning reasoning text", async () => {
+  vi.stubEnv("PADHAI_PILOT_MODEL", "qwen");
+  vi.stubEnv("PADHAI_PILOT_QUOTA_DAY", new Date().toISOString().slice(0, 10));
+  vi.stubEnv("PADHAI_PILOT_ACCOUNT_NEURONS", "452.2");
+  upstream.mockResolvedValue(Response.json({ result: {
+    choices: [{ message: { content: "Visible answer", reasoning_content: "Private reasoning" } }],
+    usage: { prompt_tokens: 300, completion_tokens: 120, completion_tokens_details: { reasoning_tokens: 40 } },
+  } }));
+  const response = await POST(request());
+  const payload = await response.json();
+  expect(payload).toMatchObject({ answer: "Visible answer", outputTokens: 120, reasoningTokens: 40 });
+  expect(JSON.stringify(payload)).not.toContain("Private reasoning");
+});

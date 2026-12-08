@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { cases } from "@/lib/backend/hosted-pilot/cases";
 import type { Turn } from "@/lib/local-tutor/contract";
-import { runPilot } from "@/lib/backend/hosted-pilot/provider";
+import { COMPLETION_LIMIT, qwenNeurons, runPilot } from "@/lib/backend/hosted-pilot/provider";
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { jsonError, jsonOk } from "@/lib/backend/response";
 
@@ -41,6 +41,13 @@ export async function POST(request: Request) {
   if (request.signal.aborted) return jsonError("Pilot request cancelled.", 408);
   const model = env.PADHAI_PILOT_MODEL === "qwen" ? "qwen" : "gemma";
   const caseId = data.caseId;
+  const utcDay = new Date().toISOString().slice(0, 10);
+  const accountUsage = Number(env.PADHAI_PILOT_ACCOUNT_NEURONS);
+  const allowance = Math.min(5_000, 8_000 - Math.ceil(accountUsage));
+  if (model === "qwen" && (env.PADHAI_PILOT_QUOTA_DAY !== utcDay ||
+      !env.PADHAI_PILOT_ACCOUNT_NEURONS?.trim() || !Number.isFinite(accountUsage) || accountUsage < 0 || allowance <= 0)) {
+    return jsonError("Verified daily pilot allowance is required.", 403);
+  }
   const lock = join(directory, "dispatch.lock");
   try {
     await mkdir(lock);
@@ -65,7 +72,47 @@ export async function POST(request: Request) {
       return (error as NodeJS.ErrnoException).code === "EEXIST"
         ? jsonError("Pilot budget for this case is exhausted.", 429) : jsonError("Pilot budget unavailable.", 503);
     }
-    const result = await runPilot(caseId - 1, account, token, request.signal, model, history);
+    const budgetFile = join(directory, `qwen-budget-${utcDay}`);
+    let reserved = 0;
+    let used = 0;
+    let exhausted = false;
+    const saveBudget = async (value: number) => {
+      await writeFile(budgetFile + ".next", String(value), { mode: 0o600 });
+      await rename(budgetFile + ".next", budgetFile);
+    };
+    const reserve = async (neurons: number) => {
+      try {
+        const stored = await readFile(budgetFile, "utf8");
+        used = /^\d+$/.test(stored) ? Number(stored) : NaN;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      if (!Number.isSafeInteger(used) || used < 0 || used + neurons > allowance) {
+        exhausted = true;
+        return;
+      }
+      await saveBudget(used + neurons);
+      reserved = neurons;
+    };
+    let result;
+    try {
+      result = await runPilot(caseId - 1, account, token, request.signal, model, history, model === "qwen" ? async (neurons) => {
+        await reserve(neurons);
+        if (exhausted) throw new Error("Pilot allowance exhausted.");
+      } : undefined);
+    } catch (error) {
+      if (exhausted) return jsonError("Pilot allowance exhausted.", 429);
+      throw error;
+    }
+    if (model === "qwen" && "inputTokens" in result && result.inputTokens != null && result.outputTokens != null) {
+      const actual = qwenNeurons(result.inputTokens, result.outputTokens);
+      if (actual > reserved || result.outputTokens > COMPLETION_LIMIT ||
+          (result.reasoningTokens != null && result.reasoningTokens > result.outputTokens)) {
+        await saveBudget(allowance);
+        return jsonError("Provider usage exceeded its declared budget bounds.", 429);
+      }
+      await saveBudget(used + actual);
+    }
     if ("upstreamStatus" in result) return jsonOk(result, result.upstreamStatus === 429 ? 429 : 502);
     await writeFile(join(directory, `${model}-reply-${caseId}`), result.answer, { flag: "wx", mode: 0o600 });
     return jsonOk(result);
