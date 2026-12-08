@@ -88,7 +88,7 @@ it("protects ordinary discussion and routes explicit worked solutions to solutio
   expect((await POST(authorizedRequest({ ...chat, question }))).status).toBe(400);
   expect(upstream).not.toHaveBeenCalled();
   upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json({ result: { response: "Divide by three to get four." } }));
+    .mockResolvedValueOnce(Response.json({ result: { response: "Divide by three.\nPadhAI-Result: x = 4" } }));
   expect((await POST(authorizedRequest({ ...chat, mode: "solution", question }))).status).toBe(200);
   expect(String(upstream.mock.calls[1][1]?.body)).toContain("The learner clicked Get Solution");
   expect(upstream).toHaveBeenCalledTimes(2);
@@ -123,7 +123,7 @@ it("requires a production-specific opt-in and binds public join to Turnstile, re
 
 it("gives explicit solution authorization priority over a contextual hint request", async () => {
   upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json({ result: { response: "Subtract five, then divide by three. x = 7." } }));
+    .mockResolvedValueOnce(Response.json({ result: { response: "Subtract five, then divide by three.\nPadhAI-Result: x = 7" } }));
   const question = "Why do I do that to both sides? Keep it at hint level.";
   expect((await POST(authorizedRequest({ ...chat, mode: "solution", question, history: [
     { role: "user", content: "For 3x + 5 = 26, give a hint." },
@@ -131,6 +131,18 @@ it("gives explicit solution authorization priority over a contextual hint reques
   ] } as typeof chat))).status).toBe(200);
   const { messages } = JSON.parse(String(upstream.mock.calls[1][1]?.body));
   expect(messages[0].content).toContain("A request for hints in the latest message or prior turns is overridden");
-  expect(messages[0].content).not.toContain("unless they request a hint");
+  expect(messages[0].content).not.toContain("Respect requests for the number of hints");
+  expect(messages.at(-1).content).toContain("The learner has now selected Get Solution");
   expect(messages[1].content).toContain("3x + 5 = 26");
+});
+
+it("reports an incomplete Get Solution response without passing the hint off as a worked answer", async () => {
+  upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ result: { response: "What is the opposite of adding five?",
+      usage: { prompt_tokens: 600, completion_tokens: 20 } } }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const result = await POST(authorizedRequest({ ...chat, mode: "solution" }));
+  expect(result.status).toBe(422);
+  expect(await result.json()).toEqual({ ok: false, error: "The tutor did not finish a worked answer. Try Get Solution again later." });
+  expect(upstream).toHaveBeenCalledTimes(3);
 });

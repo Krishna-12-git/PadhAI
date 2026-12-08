@@ -701,3 +701,17 @@ shutdown/refusal behavior before widening access. Confirm same-day
 account headroom before activation and keep other Workers AI workloads
 inside the remaining allowance. This increment does not activate public
 access or configure a production widget.
+
+**Protected Preview evidence.** The first 2E.2 build rendered 14 MathML
+equations across two genuine replies in the verified chat, with no page
+overflow in either dark or light theme. The discussion hint preserved the
+answer, but Gemma still returned a hint after Get Solution. The UI showed a
+neutral response label. In response, the candidate now removes hint guidance
+in Solution Mode, quotes the learner's prior wording as context and appends
+a fresh authoritative worked-answer request. A separate final-answer marker
+is checked server-side and removed from display. Missing, empty or
+question-shaped results produce a truthful incomplete-solution message.
+This structural guard does not certify the correctness of a model answer.
+The protected tester's existing hourly cap was preserved. The revised
+hosted solution path still needs one live acceptance attempt after the
+rate-limit window.

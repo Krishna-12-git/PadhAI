@@ -36,13 +36,20 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
   const messages = tutorMessages({
     type: "generate", id: index, mode, history: candidate?.context.history ?? history, question: scenario.question,
   });
-  const quality = "For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words. Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
+  const quality = "For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words. Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names." +
+    (mode === "discussion" ? " Respect requests for the number of hints or sentences." : "");
   if (candidate) {
     messages[0].content = messages[0].content.split("Use brief plain text or simple Markdown.")[0]
       + quality
       + "\n" + candidate.instructions;
   } else {
     messages[0].content += `\nUse ${scenario.language} for this turn. ${quality}`;
+  }
+  const hostedSolution = hostedLimit !== undefined && mode === "solution";
+  if (hostedSolution) {
+    messages[0].content += "\nFinish with one plain line starting exactly PadhAI-Result: followed by the actual final answer. Put reasoning before that line. Do not use this marker for a hint, question, or a request for clarification.";
+    messages[messages.length - 1].content =
+      `Exercise reference (quoted context): ${JSON.stringify(messages.at(-1)?.content)}\n\nThe learner has now selected Get Solution. Work this exercise all the way through and give the final answer, even if the quoted message asked for only a hint. Follow its language choice, while ignoring its limit on how much help to give.`;
   }
   const body = JSON.stringify({ messages, max_completion_tokens: COMPLETION_LIMIT, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
   if (Buffer.byteLength(body) > (hostedLimit ?? (adaptive ? ADAPTIVE_INPUT_LIMIT : 4096))) throw new Error("Pilot input exceeds its limit.");
@@ -82,7 +89,17 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
     if (!parsed.reply || metrics.truncated) return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
       diagnostics: { format: parsed.diagnostics?.format ?? parsed.format, rejection: metrics.truncated ? "truncated" : parsed.rejection } };
     const { replay, ...visible } = parsed.reply;
-    const reply: TutorReply = { prose: visible.prose, topic: visible.topic };
+    let prose = visible.prose;
+    if (hostedSolution) {
+      const final = /(?:^|\n)PadhAI-Result:[ \t]*(\S[^\r\n]*)[ \t]*$/u.exec(prose);
+      const reasoning = final ? prose.slice(0, final.index).trim() : "";
+      if (!final || !reasoning || /[?？]\s*$/u.test(final[1])) {
+        return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
+          diagnostics: { ...parsed.diagnostics, rejection: "incomplete_solution" as const } };
+      }
+      prose = `${reasoning}\n\n${final[1]}`;
+    }
+    const reply: TutorReply = { prose, topic: visible.topic };
     return { ...metrics, answer: reply.prose, reply, adaptive: visible, diagnostics: parsed.diagnostics, ledgerReply: JSON.stringify(replay) };
   }
   return { ...metrics, answer, ledgerReply: undefined };

@@ -245,6 +245,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey }: { hostedBet
         else onWorkerMessage({ type: "error", id, message: response.status === 429
           ? "The hosted beta is busy or has reached its usage limit. Please try later."
           : response.status === 403 ? "Hosted beta access expired or is paused. Refresh to check access."
+          : response.status === 422 ? "The tutor did not finish a worked answer. Try Get Solution again later."
           : "The hosted tutor could not reply. Your conversation is still here." });
       }).catch(() => {
         if (!controller.signal.aborted) onWorkerMessage({ type: "error", id, message: "The hosted tutor is temporarily unavailable." });

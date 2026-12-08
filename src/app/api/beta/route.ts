@@ -78,6 +78,10 @@ export async function POST(request: NextRequest) {
       }
       await quota(config, { action: "settle", id, day, used: pilotNeurons("gemma", model.inputTokens, model.outputTokens) });
     }
+    const diagnostic = "diagnostics" in model ? model.diagnostics : undefined;
+    if (diagnostic && "rejection" in diagnostic && diagnostic.rejection === "incomplete_solution") {
+      return jsonError("The tutor did not finish a worked answer. Try Get Solution again later.", 422);
+    }
     if ("upstreamStatus" in model || !("reply" in model) || !model.reply) return jsonError("The tutor could not reply. Your conversation is still here.", 502);
     return jsonOk(model.reply);
   } catch {
