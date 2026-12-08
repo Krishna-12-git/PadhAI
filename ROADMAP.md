@@ -387,3 +387,43 @@ Missing provider counts retain the reservation. The published Workers Free
 allocation is 10,000 neurons per UTC day. The owner's earlier Free-plan
 reading is historical evidence; recheck current account usage on the
 dispatch day. Owner approval and current quota verification remain required.
+
+### Increment 2C — Controlled live evaluation preflight
+
+**Deferred with explicit blocker — December 8, 2026 UTC.** No Gemma
+inference was dispatched. Read-only Workers AI day-usage analytics with the
+existing scoped token returned “not authorized for that account.” The account
+subscriptions request returned HTTP 403 (Cloudflare code 10000). Current
+UTC-day neuron usage, the account's active plan and billing/fallback status
+could therefore not be independently reconfirmed. The adapter's direct
+endpoint specifies no Gateway or fallback. Earlier owner-confirmed dashboard
+readings remain historical evidence.
+
+[Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+lists 10,000 free neurons per UTC day and Gemma rates of 9,091 per million
+input tokens and 27,273 per million completion tokens. The
+[model spec](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)
+documents the completion limit parameter. The app rejects bodies above 8,192
+bytes and sends a 512 completion-token limit. The arithmetic is 90 neurons per
+request and 4,320 for 48 requests **if** 8,320 input tokens bounds the
+provider's tokenizer and chat template. The byte ceiling plus 128-token
+margin is a local estimate; a provider-backed bound was not established.
+The full reservation would require account usage at or below 3,680 neurons
+under the 8,000-neuron application cap.
+
+Quality verdict: preflight failed; model quality was not evaluated. No new
+scores, latency, provider usage, visual semantics, or representative reply
+failures were measured. The previous Gemma baseline remains 23/30 accuracy
+and usefulness, 8/9 unseen sequential cases, and 6.843 seconds p95. The
+27/30 and 15-second gates, original cases, held-outs, and prompts remain
+unchanged.
+
+GitHub recorded no Actions run for implementation commit `4ac1bb08144ba5a1f3b215165eb59d442e345d70`.
+The workflow runs for pushes to main and pull requests targeting main, and
+the feature branch had no PR. Vercel and Vercel Preview Comments succeeded;
+these checks are separate from GitHub CI. The next increment should establish
+a verifiable pre-dispatch token ceiling for the exact messages and provider
+template (or a provider-enforced hard input cap), and reconfirm Workers Free,
+no paid fallback, and same-day neuron headroom through authorized read-only
+account evidence. Then repeat the preflight before dispatching the frozen
+48-case run.
