@@ -264,7 +264,7 @@ export function ConversationTutor() {
   const status = notice || {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
-    idle: "The tutor needs a one-time model download before it can reply.",
+    idle: "AI tutoring is under development. On-device replies require a one-time model download.",
     loading: progress === undefined ? "Loading the on-device model…" : progress === 100
       ? "Download complete. Initializing the model…" : `Downloading model weights: ${progress}%`,
     ready: busy ? "PadhAI is thinking on this device…" : "On-device tutor ready.",
@@ -352,7 +352,7 @@ export function ConversationTutor() {
             <p role="status">{status}</p>
             {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
           </div>
-          <p className={styles.privacyNotice}>PadhAI may save topic labels and preferences in this browser. Manage them in Settings.</p>
+          <p className={styles.privacyNotice}>Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings.</p>
         </div>
       </div>
     </main>

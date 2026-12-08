@@ -260,7 +260,7 @@ it("moves local memory controls into named Settings and preserves a pause across
   const first = render(<ConversationTutor />);
   const sidebar = within(screen.getByRole("complementary", { name: "PadhAI sidebar" }));
   expect(sidebar.queryByRole("button", { name: /learning memory/i })).toBeNull();
-  expect(screen.getByText(/may save topic labels and preferences in this browser/i)).toBeVisible();
+  expect(screen.getByText(/saves topic labels and preferences in this browser by default/i)).toBeVisible();
   await waitFor(() => expect(state()?.enabled).toBe(true));
   const settings = sidebar.getByRole("button", { name: "Settings" });
   expect(settings).toHaveAttribute("aria-haspopup", "dialog");
