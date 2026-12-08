@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { preferences, topicKey } from "@/lib/learning-memory/contract";
 import { finishReview, revisionTopics, type Memory } from "@/lib/learning-memory/model";
 import { browserMemory, subscribeMemory } from "@/lib/learning-memory/storage";
@@ -88,6 +89,72 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
     });
   }
 
+  const savedLearning = <>
+    {memory?.enabled && !publicMode && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
+      <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
+      <label className={label}>Explanation depth
+        <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
+          <option value="">Let the tutor adapt</option><option value="simple">Simple</option><option value="advanced">Advanced</option>
+        </select>
+      </label>
+      <label className={label}>Explanation style
+        <select className={select} value={memory.preferences.style ?? ""} onChange={(event) => void change(() => updatePreference("style", event.target.value), "Preference saved.")}>
+          <option value="">Let the tutor adapt</option><option value="analogy">Analogies</option><option value="example">Examples</option><option value="socratic">Guiding questions</option><option value="concept">Direct explanations</option>
+        </select>
+      </label>
+      <label className={label}>Tutor language
+        <select className={select} value={memory.preferences.language ?? ""} onChange={(event) => void change(() => updatePreference("language", event.target.value), "Preference saved.")}>
+          <option value="">Match my message</option><option>English</option><option>Hindi</option><option>Hinglish</option>
+        </select>
+      </label>
+      {memory.preferences.language === "Hindi" && <label className={label}>Hindi writing script
+        <select className={select} value={memory.preferences.hindiScript ?? ""} onChange={(event) => void change(() => updatePreference("hindiScript", event.target.value), "Preference saved.")}>
+          <option value="">Devanagari by default</option><option value="Devanagari">Devanagari</option><option value="Latin">Romanized Hindi</option>
+        </select>
+      </label>}
+    </details>}
+
+    <section aria-labelledby="saved-topics">
+      <h3 id="saved-topics" className="font-bold">Continue learning</h3>
+      {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
+      {topics.length > 0 && <>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
+        {resumeBlocked && <p className="mt-1 text-sm">Finish the current request and send or clear any text or attached code before resuming.</p>}
+      </>}
+      {[...due, ...topics.filter((topic) => !due.includes(topic))].map((topic) => {
+        const key = topicKey(topic.label);
+        return <details key={key} className="mt-2 min-w-0 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+          <summary className="cursor-pointer break-words font-semibold" dir="auto">{topic.label} <span className="text-sm font-normal">{due.includes(topic) ? "· Review due" : ""}</span></summary>
+          <p className="text-sm text-[var(--text-secondary)]">Last activity {date.format(topic.activeAt)}{topic.reviewedAt !== undefined && ` · ${topic.reviewSource === "practice" ? "Practiced" : "Marked reviewed"} ${date.format(topic.reviewedAt)}`}{topic.dueAt !== undefined && ` · Next review ${date.format(topic.dueAt)}`}</p>
+          <div className="space-y-1 break-words text-sm" dir="auto">
+            {topic.objective && <p>Suggested objective · {topic.objective}</p>}
+            {topic.demonstrated && <p>Tutor observation · {topic.demonstrated}</p>}
+            {topic.revisit && <p>Suggested revision · {topic.revisit}</p>}
+            {topic.misconceptions.map((item) => <p key={item.concept}>
+              {item.status === "open" ? "Possible unresolved misconception" : item.status === "withdrawn" ? "Withdrawn observation" : "Possible correction"} · {item.summary}
+              {memory?.enabled && <button type="button" className={`${button} ml-2`} onClick={() => void change(() => editTopic(key,
+                (current) => ({ ...current, misconceptions: current.misconceptions.filter((entry) => entry.concept !== item.concept) }), true), "Observation removed.")}>Remove observation</button>}
+            </p>)}
+            {topic.outcomes.map((item, index) => <p key={index}>{date.format(item.at)} · {item.concept} · {outcome[item.outcome]} ({item.method === "objective" ? "answer key" : "AI feedback"})</p>)}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
+              onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode && !localTutor ? "Open saved lesson" : "Prepare resume message"}</button>
+            <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
+              editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
+            {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&
+              <button type="button" className={button} onClick={() => void change(() => editTopic(key, (current) => ({
+                ...current, objective: undefined, demonstrated: undefined, revisit: undefined, misconceptions: [],
+              }), true), "Tutor observations removed.")}>Remove tutor observations</button>}
+            {confirm === key && memory ? <button type="button" className={button}
+              onClick={() => void change(() => browserMemory.deleteTopic(memory.generation, key), "Saved topic deleted.")}>Confirm topic deletion</button>
+              : <button type="button" className={button} onClick={() => setConfirm(key)}>Delete topic</button>}
+          </div>
+        </details>;
+      })}
+    </section>
+  </>;
+
   return <dialog ref={dialog} aria-labelledby="memory-heading"
     onCancel={(event) => { event.preventDefault(); onClose(); }}
     className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-page)] p-4 text-[var(--text-primary)] shadow-xl backdrop:bg-black/50 sm:p-6">
@@ -96,21 +163,37 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
         <h2 id="memory-heading" className="text-2xl font-extrabold">{dialogTitle}</h2>
         <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">{dialogTitle.toLowerCase()}</span></button>
       </header>
+      {localTutor && <section aria-labelledby="appearance-heading" className="space-y-2">
+        <h3 id="appearance-heading" className="font-extrabold">Appearance</h3>
+        <ThemeToggle />
+      </section>}
       <section aria-labelledby={localTutor ? "privacy-personalization" : undefined} className="space-y-5">
         {localTutor && <h3 id="privacy-personalization" className="font-extrabold">Privacy &amp; Personalization</h3>}
-        <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {localTutor ? "The on-device tutor can use this information on this device." : publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
-            () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
-          )}>{memory?.enabled ? "Disable learning memory" : "Enable learning memory"}</button>
-          {memory && <button type="button" className={button} onClick={exportMemory}>Export JSON</button>}
-          {(memory || issue) && <button type="button" className={button} onClick={() => setConfirm("clear")}>Clear all learning memory</button>}
-        </div>
+        {localTutor ? <>
+          <p className="text-sm text-[var(--text-secondary)]">Save topic labels and preferences in this browser to personalize learning.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" role="switch" aria-checked={Boolean(memory?.enabled)} className={button}
+              disabled={Boolean(unavailable || issue)} onClick={() => void change(
+                () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Personalized learning paused." : "Personalized learning enabled."
+              )}>Personalized learning <span aria-hidden="true">· {memory?.enabled ? "On" : "Off"}</span></button>
+            {(memory || issue) && <button type="button" className={button} onClick={() => setConfirm("clear")}>Clear saved learning data</button>}
+          </div>
+        </> : <>
+          <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button} disabled={Boolean(unavailable || issue)} onClick={() => void change(
+              () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Memory paused. Saved records are still on this device." : "Learning memory enabled."
+            )}>{memory?.enabled ? "Disable learning memory" : "Enable learning memory"}</button>
+            {memory && <button type="button" className={button} onClick={exportMemory}>Export JSON</button>}
+            {(memory || issue) && <button type="button" className={button} onClick={() => setConfirm("clear")}>Clear all learning memory</button>}
+          </div>
+        </>}
+
         <p role="status" className="break-words text-sm">
           {status || (unavailable ? "Browser storage is unavailable. You can continue using the tutor."
             : issue === "version" ? "This record was written by an unsupported version. Clear it only if you want to discard it."
             : issue ? "Saved memory is unreadable. Clear it to start again."
-            : memory?.enabled ? "Memory is on." : "Memory is off. Disabling keeps saved data. Clearing removes it and turns memory off.")}
+            : localTutor ? "" : memory?.enabled ? "Memory is on." : "Memory is off. Disabling keeps saved data. Clearing removes it and turns memory off.")}
         </p>
         {confirm === "clear" && <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm">Permanently delete saved topics, outcomes and preferences from this browser?</p>
@@ -118,69 +201,12 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
           <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
         </div>}
 
-        {memory?.enabled && !publicMode && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
-          <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
-          <label className={label}>Explanation depth
-            <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
-              <option value="">Let the tutor adapt</option><option value="simple">Simple</option><option value="advanced">Advanced</option>
-            </select>
-          </label>
-          <label className={label}>Explanation style
-            <select className={select} value={memory.preferences.style ?? ""} onChange={(event) => void change(() => updatePreference("style", event.target.value), "Preference saved.")}>
-              <option value="">Let the tutor adapt</option><option value="analogy">Analogies</option><option value="example">Examples</option><option value="socratic">Guiding questions</option><option value="concept">Direct explanations</option>
-            </select>
-          </label>
-          <label className={label}>Tutor language
-            <select className={select} value={memory.preferences.language ?? ""} onChange={(event) => void change(() => updatePreference("language", event.target.value), "Preference saved.")}>
-              <option value="">Match my message</option><option>English</option><option>Hindi</option><option>Hinglish</option>
-            </select>
-          </label>
-          {memory.preferences.language === "Hindi" && <label className={label}>Hindi writing script
-            <select className={select} value={memory.preferences.hindiScript ?? ""} onChange={(event) => void change(() => updatePreference("hindiScript", event.target.value), "Preference saved.")}>
-              <option value="">Devanagari by default</option><option value="Devanagari">Devanagari</option><option value="Latin">Romanized Hindi</option>
-            </select>
-          </label>}
-        </details>}
-
-        <section aria-labelledby="saved-topics">
-          <h3 id="saved-topics" className="font-bold">Continue learning</h3>
-          {topics.length === 0 && <p className="mt-2 text-sm text-[var(--text-secondary)]">No saved topics yet. When memory is on, {publicMode ? "complete a practice question" : "discuss a concept or complete a practice question"} to begin.</p>}
-          {topics.length > 0 && <>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">{due.length ? `${due.length} due for revision. Start with ${due[0].label}.` : "No reviews are due."}</p>
-            {resumeBlocked && <p className="mt-1 text-sm">Finish the current request and send or clear any text or attached code before resuming.</p>}
-          </>}
-          {[...due, ...topics.filter((topic) => !due.includes(topic))].map((topic) => {
-            const key = topicKey(topic.label);
-            return <details key={key} className="mt-2 min-w-0 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
-              <summary className="cursor-pointer break-words font-semibold" dir="auto">{topic.label} <span className="text-sm font-normal">{due.includes(topic) ? "· Review due" : ""}</span></summary>
-              <p className="text-sm text-[var(--text-secondary)]">Last activity {date.format(topic.activeAt)}{topic.reviewedAt !== undefined && ` · ${topic.reviewSource === "practice" ? "Practiced" : "Marked reviewed"} ${date.format(topic.reviewedAt)}`}{topic.dueAt !== undefined && ` · Next review ${date.format(topic.dueAt)}`}</p>
-              <div className="space-y-1 break-words text-sm" dir="auto">
-                {topic.objective && <p>Suggested objective · {topic.objective}</p>}
-                {topic.demonstrated && <p>Tutor observation · {topic.demonstrated}</p>}
-                {topic.revisit && <p>Suggested revision · {topic.revisit}</p>}
-                {topic.misconceptions.map((item) => <p key={item.concept}>
-                  {item.status === "open" ? "Possible unresolved misconception" : item.status === "withdrawn" ? "Withdrawn observation" : "Possible correction"} · {item.summary}
-                  {memory?.enabled && <button type="button" className={`${button} ml-2`} onClick={() => void change(() => editTopic(key,
-                    (current) => ({ ...current, misconceptions: current.misconceptions.filter((entry) => entry.concept !== item.concept) }), true), "Observation removed.")}>Remove observation</button>}
-                </p>)}
-                {topic.outcomes.map((item, index) => <p key={index}>{date.format(item.at)} · {item.concept} · {outcome[item.outcome]} ({item.method === "objective" ? "answer key" : "AI feedback"})</p>)}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
-                  onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode && !localTutor ? "Open saved lesson" : "Prepare resume message"}</button>
-                <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
-                  editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
-                {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&
-                  <button type="button" className={button} onClick={() => void change(() => editTopic(key, (current) => ({
-                    ...current, objective: undefined, demonstrated: undefined, revisit: undefined, misconceptions: [],
-                  }), true), "Tutor observations removed.")}>Remove tutor observations</button>}
-                {confirm === key && memory ? <button type="button" className={button}
-                  onClick={() => void change(() => browserMemory.deleteTopic(memory.generation, key), "Saved topic deleted.")}>Confirm topic deletion</button>
-                  : <button type="button" className={button} onClick={() => setConfirm(key)}>Delete topic</button>}
-              </div>
-            </details>;
-          })}
-        </section>
+        {localTutor ? <details className="space-y-4 rounded-xl border border-[var(--border-hairline)] p-3">
+          <summary className="cursor-pointer font-bold">Privacy and saved data</summary>
+          <p className="text-sm text-[var(--text-secondary)]">The on-device tutor can use these records in this browser. Pausing keeps them. Clearing deletes them and turns personalization off. Anyone using this browser profile may be able to read the records.</p>
+          {memory && <button type="button" className={button} onClick={exportMemory}>Download saved data</button>}
+          {savedLearning}
+        </details> : savedLearning}
       </section>
     </div>
   </dialog>;

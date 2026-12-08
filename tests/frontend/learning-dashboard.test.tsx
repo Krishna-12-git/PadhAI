@@ -268,8 +268,14 @@ it("moves local memory controls into named Settings and preserves a pause across
   await user.keyboard("{Enter}");
   const dialog = await screen.findByRole("dialog", { name: "Settings" });
   const privacy = within(dialog).getByRole("region", { name: "Privacy & Personalization" });
-  expect(within(privacy).getByRole("button", { name: "Export JSON" })).toBeVisible();
-  await user.click(within(privacy).getByRole("button", { name: "Disable learning memory" }));
+  expect(within(dialog).getByRole("region", { name: "Appearance" })).toBeVisible();
+  const privacySummary = within(privacy).getByText("Privacy and saved data");
+  expect(privacySummary.closest("details")).not.toHaveAttribute("open");
+  await user.click(privacySummary);
+  expect(within(privacy).getByRole("button", { name: "Download saved data" })).toBeVisible();
+  const toggle = within(privacy).getByRole("switch", { name: "Personalized learning" });
+  expect(toggle).toBeChecked();
+  await user.click(toggle);
   await waitFor(() => expect(state().enabled).toBe(false));
   await user.click(within(dialog).getByRole("button", { name: "Close settings" }));
   expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
@@ -279,8 +285,8 @@ it("moves local memory controls into named Settings and preserves a pause across
   render(<ConversationTutor />);
   await user.click(screen.getByRole("button", { name: "Settings" }));
   const reopened = within(await screen.findByRole("dialog", { name: "Settings" }));
-  expect(reopened.getByRole("button", { name: "Enable learning memory" })).toBeVisible();
-  await user.click(reopened.getByRole("button", { name: "Clear all learning memory" }));
+  expect(reopened.getByRole("switch", { name: "Personalized learning" })).not.toBeChecked();
+  await user.click(reopened.getByRole("button", { name: "Clear saved learning data" }));
   await user.click(reopened.getByRole("button", { name: "Delete all saved data" }));
   await waitFor(() => expect(state()).toMatchObject({ enabled: false, topics: [], preferences: {} }));
 });
