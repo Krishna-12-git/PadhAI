@@ -23,6 +23,7 @@ interface Props {
 
 export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode = false, canResume, localTutor = false }: Props) {
   const [snapshot, setSnapshot] = useState(() => browserMemory.read());
+  const [privacyView, setPrivacyView] = useState(false);
   const [status, setStatus] = useState("");
   const [confirm, setConfirm] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -30,7 +31,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
   const topics = memory?.topics ?? [];
   const [now, setNow] = useState(Date.now);
   const due = revisionTopics(topics, now);
-  const dialogTitle = localTutor ? "Settings" : "Learning memory";
+  const dialogTitle = localTutor ? (privacyView ? "Privacy and saved data" : "Settings") : "Learning memory";
 
   useEffect(() => {
     const element = dialog.current;
@@ -46,6 +47,10 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
       if (element?.open) element.close();
     };
   }, []);
+
+  useEffect(() => {
+    if (localTutor) dialog.current?.querySelector<HTMLHeadingElement>("h2")?.focus();
+  }, [privacyView, localTutor]);
 
   async function change(action: () => Promise<unknown>, success: string) {
     try {
@@ -90,7 +95,7 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
   }
 
   const savedLearning = <>
-    {memory?.enabled && !publicMode && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
+    {memory?.enabled && !publicMode && !localTutor && <details className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
       <summary className="cursor-pointer font-bold">Teaching preferences for resumed topics</summary>
       <label className={label}>Explanation depth
         <select className={select} value={memory.preferences.depth ?? ""} onChange={(event) => void change(() => updatePreference("depth", event.target.value), "Preference saved.")}>
@@ -160,23 +165,28 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
     className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-page)] p-4 text-[var(--text-primary)] shadow-xl backdrop:bg-black/50 sm:p-6">
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="memory-heading" className="text-2xl font-extrabold">{dialogTitle}</h2>
+        <h2 id="memory-heading" tabIndex={-1} className="text-2xl font-extrabold">{dialogTitle}</h2>
         <button autoFocus type="button" className={button} onClick={onClose}>Close <span className="sr-only">{dialogTitle.toLowerCase()}</span></button>
       </header>
+      {localTutor && privacyView ? <section className="space-y-4">
+        <button type="button" className={button} onClick={() => setPrivacyView(false)}>Back to Settings</button>
+        <p className="text-sm text-[var(--text-secondary)]">The on-device tutor can use these records in this browser. Pausing keeps them. Clearing deletes them and turns personalization off. Anyone using this browser profile may be able to read the records.</p>
+        {memory && <button type="button" className={button} onClick={exportMemory}>Download saved data</button>}
+        {status && <p role="status">{status}</p>}
+        {savedLearning}
+      </section> : <>
       {localTutor && <section aria-labelledby="appearance-heading" className="space-y-2">
         <h3 id="appearance-heading" className="font-extrabold">Appearance</h3>
         <ThemeToggle />
       </section>}
-      <section aria-labelledby={localTutor ? "privacy-personalization" : undefined} className="space-y-5">
-        {localTutor && <h3 id="privacy-personalization" className="font-extrabold">Privacy &amp; Personalization</h3>}
+      <section aria-label={localTutor ? "Privacy & Personalization" : undefined} className="space-y-5">
         {localTutor ? <>
-          <p className="text-sm text-[var(--text-secondary)]">Save topic labels and preferences in this browser to personalize learning.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" role="switch" aria-checked={Boolean(memory?.enabled)} className={button}
               disabled={Boolean(unavailable || issue)} onClick={() => void change(
                 () => browserMemory.consent(!memory?.enabled), memory?.enabled ? "Personalized learning paused." : "Personalized learning enabled."
               )}>Personalized learning <span aria-hidden="true">· {memory?.enabled ? "On" : "Off"}</span></button>
-            {(memory || issue) && <button type="button" className={button} onClick={() => setConfirm("clear")}>Clear saved learning data</button>}
+            <button type="button" className={button} disabled={!memory && !issue} onClick={() => setConfirm("clear")}>Clear saved learning data</button>
           </div>
         </> : <>
           <p className="text-sm text-[var(--text-secondary)]">Save short topic summaries, practice outcomes, revision dates and teaching preferences in this browser profile. {publicMode ? "The public lab keeps this information on your device." : "On an explicit resume, sending the prepared message shares a small summary and your preferences with Gemini."} Anyone using this browser profile may be able to read the records. Private browsing, clearing site data, switching devices and browser storage failures can leave this history unavailable.</p>
@@ -201,13 +211,12 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
           <button type="button" className={button} onClick={() => setConfirm(undefined)}>Keep data</button>
         </div>}
 
-        {localTutor ? <details className="space-y-4 rounded-xl border border-[var(--border-hairline)] p-3">
-          <summary className="cursor-pointer font-bold">Privacy and saved data</summary>
-          <p className="text-sm text-[var(--text-secondary)]">The on-device tutor can use these records in this browser. Pausing keeps them. Clearing deletes them and turns personalization off. Anyone using this browser profile may be able to read the records.</p>
-          {memory && <button type="button" className={button} onClick={exportMemory}>Download saved data</button>}
-          {savedLearning}
-        </details> : savedLearning}
+        {localTutor ? <button type="button" className="min-h-11 text-sm underline underline-offset-4"
+          onClick={() => { setConfirm(undefined); setPrivacyView(true); }}>Privacy and saved data</button>
+          : savedLearning}
       </section>
+      </>}
+
     </div>
   </dialog>;
 }

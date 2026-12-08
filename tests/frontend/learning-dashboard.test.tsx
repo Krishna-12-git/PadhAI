@@ -269,11 +269,13 @@ it("moves local memory controls into named Settings and preserves a pause across
   const dialog = await screen.findByRole("dialog", { name: "Settings" });
   const privacy = within(dialog).getByRole("region", { name: "Privacy & Personalization" });
   expect(within(dialog).getByRole("region", { name: "Appearance" })).toBeVisible();
-  const privacySummary = within(privacy).getByText("Privacy and saved data");
-  expect(privacySummary.closest("details")).not.toHaveAttribute("open");
-  await user.click(privacySummary);
-  expect(within(privacy).getByRole("button", { name: "Download saved data" })).toBeVisible();
-  const toggle = within(privacy).getByRole("switch", { name: "Personalized learning" });
+  expect(within(dialog).queryByText("Continue learning")).toBeNull();
+  expect(within(dialog).queryByText("Teaching preferences for resumed topics")).toBeNull();
+  await user.click(within(privacy).getByRole("button", { name: "Privacy and saved data" }));
+  const saved = within(screen.getByRole("dialog", { name: "Privacy and saved data" }));
+  expect(saved.getByRole("button", { name: "Download saved data" })).toBeVisible();
+  await user.click(saved.getByRole("button", { name: "Back to Settings" }));
+  const toggle = within(dialog).getByRole("switch", { name: "Personalized learning" });
   expect(toggle).toBeChecked();
   await user.click(toggle);
   await waitFor(() => expect(state().enabled).toBe(false));
