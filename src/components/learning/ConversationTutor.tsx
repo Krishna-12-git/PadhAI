@@ -47,8 +47,10 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor() {
-  const [phase, setPhase] = useState<Phase>("checking");
+export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "ready" } = {}) {
+  const [phase, setPhase] = useState<Phase>(hostedBeta === "ready" ? "ready" : "checking");
+  const hostedRequest = useRef<AbortController | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
   const [progress, setProgress] = useState<number>();
@@ -71,7 +73,7 @@ export function ConversationTutor() {
 
   useEffect(() => {
     let mounted = true;
-    void browserCanRunTutor().catch(() => false).then((supported) => {
+    if (!hostedBeta) void browserCanRunTutor().catch(() => false).then((supported) => {
       if (mounted) setPhase(supported ? "idle" : "unsupported");
     });
     const desktop = window.matchMedia?.("(min-width: 800px)");
@@ -83,13 +85,14 @@ export function ConversationTutor() {
     return () => {
       mounted = false;
       desktop?.removeEventListener("change", closeDesktopDrawer);
+      hostedRequest.current?.abort();
       worker.current?.dispose();
       worker.current = null;
       window.clearTimeout(loadTimer.current);
       window.clearTimeout(pending.current?.timer);
       pending.current = null;
     };
-  }, []);
+  }, [hostedBeta]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -108,6 +111,8 @@ export function ConversationTutor() {
   }
 
   function resetWorker(message: string) {
+    hostedRequest.current?.abort();
+    hostedRequest.current = null;
     worker.current?.dispose();
     worker.current = null;
     window.clearTimeout(loadTimer.current);
@@ -115,7 +120,7 @@ export function ConversationTutor() {
     pending.current = null;
     setBusy(false);
     setProgress(undefined);
-    setPhase("idle");
+    setPhase(hostedBeta === "ready" ? "ready" : "idle");
     setNotice(message);
   }
 
@@ -168,6 +173,24 @@ export function ConversationTutor() {
     }
   }
 
+  async function redeemInvite(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    setRedeeming(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/beta", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "invite", code: String(fields.get("invite") ?? "").trim(), consent: fields.has("consent") }),
+      });
+      if (response.ok) { window.location.reload(); return; }
+      setNotice("This invite is unavailable or the beta is paused.");
+    } catch {
+      setNotice("The beta is temporarily unavailable.");
+    } finally {
+      setRedeeming(false);
+    }
+  }
+
   function newChat() {
     if (!chat.turns.length && !chat.draft) return composer.current?.focus();
     const id = ++sequence.current;
@@ -178,7 +201,7 @@ export function ConversationTutor() {
   }
 
   function generate(mode: TutorMode) {
-    if (phase !== "ready" || pending.current || !worker.current) return;
+    if (phase !== "ready" || pending.current || (!worker.current && hostedBeta !== "ready")) return;
     const question = (mode === "solution" ? lastQuestion : chat.draft)?.trim();
     if (!question) return;
     setNotice("");
@@ -199,9 +222,31 @@ export function ConversationTutor() {
     setBusy(true);
     pending.current = {
       id, chat: active, mode, ticket: memory?.enabled ? memory.generation : undefined,
-      timer: window.setTimeout(() => resetWorker("Local generation timed out. Reload the model and try a shorter question."), 180_000),
+      timer: window.setTimeout(() => resetWorker(hostedBeta
+        ? "The tutor timed out. Your conversation is still here."
+        : "Local generation timed out. Reload the model and try a shorter question."), hostedBeta ? 35_000 : 180_000),
     };
-    worker.current.send({
+    if (hostedBeta === "ready") {
+      const controller = new AbortController();
+      hostedRequest.current = controller;
+      // Send only this conversation; saved preferences and memory never travel.
+      const context = history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 800) }));
+      void fetch("/api/beta", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "chat", mode, question, history: context }), signal: controller.signal,
+      }).then(async (response) => {
+        const reply = await response.json();
+        if (response.ok && typeof reply.prose === "string") onWorkerMessage({ type: "result", id, reply });
+        else onWorkerMessage({ type: "error", id, message: response.status === 429
+          ? "The hosted beta is busy or has reached its usage limit. Please try later."
+          : response.status === 403 ? "Hosted beta access expired or is paused. Refresh to check access."
+          : "The hosted tutor could not reply. Your conversation is still here." });
+      }).catch(() => {
+        if (!controller.signal.aborted) onWorkerMessage({ type: "error", id, message: "The hosted tutor is temporarily unavailable." });
+      }).finally(() => { if (hostedRequest.current === controller) hostedRequest.current = null; });
+      return;
+    }
+    worker.current?.send({
       type: "generate", id, mode, question, history: history.slice(-8),
       preference: preferences ? Object.values(preferences).join(", ") : undefined,
     });
@@ -267,15 +312,15 @@ export function ConversationTutor() {
 
   const ready = phase === "ready";
   const hasMessages = chat.turns.length > 0;
-  const showSetup = !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || {
+  const showSetup = !hostedBeta && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
+  const status = notice || (hostedBeta ? hostedBeta === "locked" ? "An invite is required." : busy ? "PadhAI is thinking…" : "Hosted tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
     idle: "AI tutoring is under development. On-device replies require a one-time model download.",
     loading: progress === undefined ? "Loading the on-device model…" : progress === 100
       ? "Download complete. Initializing the model…" : `Downloading model weights: ${progress}%`,
     ready: busy ? "PadhAI is thinking on this device…" : "On-device tutor ready.",
-  }[phase];
+  }[phase]);
 
   return <div className={styles.shell} data-sidebar={sidebarOpen}>
     <aside
@@ -308,7 +353,7 @@ export function ConversationTutor() {
               aria-expanded={showSetup} aria-controls={showSetup ? "local-tutor-setup" : undefined}>
               <Icon name="chip" /> Experimental AI
             </button>
-          : <span className={styles.experimental}><Icon name="chip" /> Experimental AI</span>}
+          : <span className={styles.experimental}><Icon name="chip" /> {hostedBeta ? "Hosted AI beta" : "Experimental AI"}</span>}
       </header>
 
       <div className={styles.viewport} ref={viewport}>
@@ -349,6 +394,15 @@ export function ConversationTutor() {
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
+          {hostedBeta === "locked" && <form className={styles.setup} aria-label="Hosted tutor invite"
+            onSubmit={(event) => { event.preventDefault(); void redeemInvite(event.currentTarget); }}>
+            <div>
+              <h2>Hosted tutor beta</h2>
+              <label>Invite code <input name="invite" type="password" autoComplete="off" required maxLength={128} /></label>
+              <p><label><input name="consent" type="checkbox" required /> I am 18 or older and agree that this chat is sent to Cloudflare Workers AI.</label></p>
+              <button className={styles.setupAction} disabled={redeeming}>Join beta</button>
+            </div>
+          </form>}
           {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
             <span className={styles.setupIcon}><Icon name="chip" /></span>
             <div>
@@ -384,7 +438,7 @@ export function ConversationTutor() {
               <div>
                 {ready && lastQuestion && <button type="button" className={styles.solution} disabled={busy} onClick={() => generate("solution")}>Get Solution</button>}
                 {busy ? <button type="button" className={styles.solution}
-                  onClick={() => resetWorker("Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
+                  onClick={() => resetWorker(hostedBeta ? "Stopped waiting for the reply." : "Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
                   : <button type="submit" className={styles.send} aria-label="Send" disabled={!ready || !chat.draft.trim()}><Icon name="send" /></button>}
               </div>
             </div>
@@ -393,7 +447,7 @@ export function ConversationTutor() {
             <p role="status">{status}</p>
             {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
           </div>
-          <p className={styles.privacyNotice}>Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings.</p>
+          <p className={styles.privacyNotice}>{hostedBeta ? "Your messages and recent chat context are sent to Cloudflare Workers AI. Saved learning memory stays in this browser." : "Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings."}</p>
         </div>
       </div>
     </main>
@@ -401,7 +455,7 @@ export function ConversationTutor() {
       setSettingsOpen(false);
       window.requestAnimationFrame(() => settingsReturnFocus.current?.focus());
     }} resumeBlocked={busy}
-      onResume={(key, generation, label, preferences) => {
+      onResume={hostedBeta ? undefined : (key, generation, label, preferences) => {
         const current = browserMemory.read().memory;
         if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;
         prepareDraft(resumeMessage(label, preferences));

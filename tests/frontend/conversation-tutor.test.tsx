@@ -155,3 +155,34 @@ it("displays the PadhAI tagline, toggles the desktop sidebar cleanly, and submit
     question: "Line 1\nLine 2",
   }));
 });
+
+it("uses hosted chat after an invite without loading a model or sending saved preferences", async () => {
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ prose: "Gravity pulls objects toward each other." }));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    render(<ConversationTutor hostedBeta="ready" />);
+    expect(screen.getByText(/sent to Cloudflare Workers AI/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Tutor setup" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask PadhAI" }), { target: { value: "Explain gravity." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Gravity pulls objects toward each other.");
+    const [url, options] = fetcher.mock.calls[0];
+    expect(url).toBe("/api/beta");
+    expect(JSON.parse(String(options?.body))).toEqual({ action: "chat", mode: "discussion", question: "Explain gravity.", history: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Get Solution" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).mode).toBe("solution");
+    expect(runtime.supported).not.toHaveBeenCalled();
+    expect(runtime.create).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("offers only invite access until the hosted session is authorized", () => {
+  render(<ConversationTutor hostedBeta="locked" />);
+  expect(screen.getByRole("form", { name: "Hosted tutor invite" })).toBeVisible();
+  expect(screen.getByRole("checkbox")).toBeRequired();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(runtime.create).not.toHaveBeenCalled();
+});

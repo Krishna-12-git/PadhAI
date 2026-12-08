@@ -588,3 +588,42 @@ send only the current conversation under an explicit hosted disclosure,
 and keep saved learning memory local. The next approval should cover that
 restricted online beta and acceptance concurrently across devices. Public
 rollout remains gated on its results and separate owner approval.
+
+### Increment 2E — Invite-only hosted chatbot beta
+
+**Implemented but awaiting deployed functional verification.** UI 2.0 can
+use the server-side Gemma adapter in a configured Vercel Preview. The hosted
+composer does not start the local worker or send saved memory/preferences.
+It sends the current question and bounded recent chat turns only. It uses
+the existing answer and Get Solution UI, preserves ordinary mode guards,
+and discloses Cloudflare processing before invite activation. The public demo
+and existing hosted-pilot route safeguards remain in place.
+
+The new preview-only endpoint requires an exact preview host, an approved
+country, and an invite-backed signed HttpOnly session. The invite screen
+requires adult and hosted-processing attestation. Region and age screening
+do not replace owner verification of each invitee and applicable terms.
+The SQLite Durable Object coordinator reserves quota atomically across
+instances, limits attempts to six per invite per hour with one dispatch
+active, and caps beta usage at 2,500 neurons per UTC day. It retains
+unreconciled charges. Both the preview and the coordinator can deny new
+requests. No raw conversations are retained by the quota coordinator.
+See the [activation checklist](infra/beta-quota/README.md).
+
+The checked-out feature passed 322 tests including mock composer requests,
+invite/consent and same-origin restrictions, quota denial, SQLite transaction
+races, and missing-usage behavior. Lint, typecheck, and the default build
+passed. The scoped account credential was authorized for inference only.
+No Workers deployment session or Preview configuration was available for
+activating the beta, and no tester jurisdiction was confirmed. The protected
+preview is therefore fail-closed. A genuine deployed browser exchange,
+regional/age acceptance, and validation of actual Free-plan deployment
+configuration are open. No 2E inference, paid resource, public enablement,
+or merge occurred.
+
+Next checkpoint: verify an eligible adult tester and country, provision the
+disabled quota worker using a separately authorized deployment session in the
+existing Free account, add preview-only server secrets, and activate only
+after confirming current quota headroom. Then test one genuine browser
+conversation, explicit Get Solution, quota refusal and both shutdown paths
+before inviting anyone else.

@@ -1,5 +1,5 @@
 import { readBoundedJson } from "@/lib/backend/request-body";
-import { tutorMessages, type Turn, type TutorReply } from "@/lib/local-tutor/contract";
+import { tutorMessages, type Turn, type TutorMode, type TutorReply } from "@/lib/local-tutor/contract";
 import { adaptiveCases, cases } from "./cases";
 import { adaptiveTurn, inspectAdaptiveReply } from "./adaptive";
 
@@ -17,8 +17,19 @@ export async function runPilot(index: number, account: string, token: string, si
   const scenario = (adaptive ? adaptiveCases : cases)[index];
   if (!scenario || !/^[a-f0-9]{32}$/iu.test(account)) throw new Error("Invalid pilot configuration.");
   if (adaptive && (model !== "gemma" || !reserve)) throw new Error("Adaptive pilot requires a Gemma reservation.");
+  return requestGemmaTurn(scenario, scenario.history ?? liveHistory, account, token, signal, model, reserve, adaptive, index);
+}
+
+export function runHostedTutor(question: string, mode: TutorMode, history: Turn[],
+  account: string, token: string, signal: AbortSignal) {
+  return requestGemmaTurn({ question, mode, language: /[\u0900-\u097f]/u.test(question) ? "Devanagari Hindi"
+    : /\b(?:samjha[o]?|kaise|kyun|kya|nahi|mein|bhai)\b/iu.test(question) ? "Roman Hinglish" : "English" }, history, account, token, signal, "gemma", undefined, true, 0, 28_000);
+}
+
+async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "question" | "language" | "mode" | "traceSource">,
+  history: Turn[], account: string, token: string, signal: AbortSignal, model: keyof typeof models,
+  reserve: ((neurons: number) => Promise<void>) | undefined, adaptive: boolean, index: number, hostedLimit?: number) {
   const mode = scenario.mode ?? "discussion";
-  const history = scenario.history ?? liveHistory;
   const candidate = adaptive ? adaptiveTurn(history, scenario.question, scenario.language === "English" ? { language: "English", script: "Latin" }
     : scenario.language === "Devanagari Hindi" ? { language: "Hindi", script: "Devanagari" }
     : { language: "Hinglish", script: "Latin" }, token, scenario.traceSource) : undefined;
@@ -33,7 +44,7 @@ export async function runPilot(index: number, account: string, token: string, si
     messages[0].content += `\nUse ${scenario.language} for this turn. ${quality}`;
   }
   const body = JSON.stringify({ messages, max_completion_tokens: COMPLETION_LIMIT, chat_template_kwargs: { enable_thinking: false }, stream: false, store: false });
-  if (Buffer.byteLength(body) > (adaptive ? ADAPTIVE_INPUT_LIMIT : 4096)) throw new Error("Pilot input exceeds its limit.");
+  if (Buffer.byteLength(body) > (hostedLimit ?? (adaptive ? ADAPTIVE_INPUT_LIMIT : 4096))) throw new Error("Pilot input exceeds its limit.");
   // For adaptive Gemma, reserve its documented context window as input,
   // plus the full completion cap to conservatively cover provider framing.
   const reservedInput = adaptive ? GEMMA_CONTEXT_LIMIT : Buffer.byteLength(body) + 128;

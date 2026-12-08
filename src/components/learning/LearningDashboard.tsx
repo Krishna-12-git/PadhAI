@@ -21,7 +21,7 @@ interface Props {
   localTutor?: boolean;
   canResume?: (key: string) => boolean;
   onClose: () => void;
-  onResume: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
+  onResume?: (key: string, generation: string, label: string, preferences: Memory["preferences"]) => void;
   resumeBlocked: boolean;
 }
 
@@ -147,8 +147,8 @@ export function LearningDashboard({ onClose, onResume, resumeBlocked, publicMode
             {topic.outcomes.map((item, index) => <p key={index}>{date.format(item.at)} · {item.concept} · {outcome[item.outcome]} ({item.method === "objective" ? "answer key" : "AI feedback"})</p>)}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
-              onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode && !localTutor ? "Open saved lesson" : "Prepare resume message"}</button>
+            {onResume && <button type="button" className={button} disabled={!memory?.enabled || resumeBlocked || (publicMode && !canResume?.(key))}
+              onClick={() => onResume(key, memory!.generation, topic.label, memory!.preferences)}>{publicMode && !localTutor ? "Open saved lesson" : "Prepare resume message"}</button>}
             <button type="button" className={button} disabled={!memory?.enabled} onClick={() => void change(() =>
               editTopic(key, (current) => finishReview(current, Date.now())), "Review recorded. This does not change practice evidence.")}>Mark reviewed</button>
             {memory?.enabled && (topic.objective || topic.demonstrated || topic.revisit || topic.misconceptions.length > 0) &&
