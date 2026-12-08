@@ -61,7 +61,7 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${models[model]}`, {
     method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]), redirect: "error", cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(hostedSolution ? 30_000 : 25_000)]), redirect: "error", cache: "no-store",
   });
   const elapsedMs = () => Math.round(performance.now() - start);
   if (!response.ok) return { upstreamStatus: response.status, elapsedMs: elapsedMs() };

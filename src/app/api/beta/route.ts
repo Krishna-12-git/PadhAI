@@ -64,12 +64,21 @@ export async function POST(request: NextRequest) {
   const id = randomUUID();
   const day = new Date().toISOString().slice(0, 10);
   const reserve = pilotNeurons("gemma", GEMMA_CONTEXT_LIMIT, COMPLETION_LIMIT);
+  const startedAt = performance.now();
+  let stage: "reserve" | "provider" | "settle" = "reserve";
+  const logFailure = (failureStage: typeof stage | "validation", reason: string) => {
+    console.warn("Hosted beta request failed", {
+      stage: failureStage, reason, elapsedMs: Math.round(performance.now() - startedAt),
+    });
+  };
   try {
     if (request.signal.aborted) return jsonError("This request was cancelled.", 408);
     const permit = await quota(config, { action: "reserve", id, uid, day, reserve });
     if (permit.status === 429) return jsonError("The beta is busy or has reached its usage limit. Please try later.", 429);
     if (permit.status !== 204 || request.signal.aborted || new Date().toISOString().slice(0, 10) !== day) return jsonError("The beta is temporarily unavailable.", 503);
+    stage = "provider";
     const model = await runHostedTutor(input.question, input.mode, input.history, config.account, config.token, request.signal);
+    stage = "settle";
     if ("inputTokens" in model && model.inputTokens != null && model.outputTokens != null) {
       if (model.inputTokens > GEMMA_CONTEXT_LIMIT || model.outputTokens > COMPLETION_LIMIT ||
           (model.reasoningTokens != null && model.reasoningTokens > model.outputTokens)) {
@@ -80,11 +89,20 @@ export async function POST(request: NextRequest) {
     }
     const diagnostic = "diagnostics" in model ? model.diagnostics : undefined;
     if (diagnostic && "rejection" in diagnostic && diagnostic.rejection === "incomplete_solution") {
+      logFailure("validation", "incomplete_solution");
       return jsonError("The tutor did not finish a worked answer. Try Get Solution again later.", 422);
     }
-    if ("upstreamStatus" in model || !("reply" in model) || !model.reply) return jsonError("The tutor could not reply. Your conversation is still here.", 502);
+    if ("upstreamStatus" in model || !("reply" in model) || !model.reply) {
+      const invalid = "invalidCompletion" in model && model.invalidCompletion;
+      logFailure(invalid ? "validation" : "provider", invalid ? "invalid_completion" : "upstream_error");
+      return jsonError("The tutor could not reply. Your conversation is still here.", 502);
+    }
     return jsonOk(model.reply);
-  } catch {
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+    const reason = name === "TimeoutError" || name === "AbortError" || name === "TypeError" || name === "SyntaxError"
+      ? name : "UnexpectedError";
+    logFailure(stage, reason);
     return jsonError("Hosted tutoring is temporarily unavailable. Please try later.", 503);
   }
 }

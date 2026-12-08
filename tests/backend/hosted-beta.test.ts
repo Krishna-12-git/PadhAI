@@ -146,3 +146,21 @@ it("reports an incomplete Get Solution response without passing the hint off as 
   expect(await result.json()).toEqual({ ok: false, error: "The tutor did not finish a worked answer. Try Get Solution again later." });
   expect(upstream).toHaveBeenCalledTimes(3);
 });
+
+it.each([["discussion", 25_000], ["solution", 30_000]] as const)(
+  "bounds the %s provider deadline and logs safe timeout metadata without reconciling unknown usage",
+  async (mode, deadline) => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new DOMException("private prompt or reply contents", "TimeoutError"));
+    const response = await POST(authorizedRequest({ ...chat, mode }));
+    expect(response.status).toBe(503);
+    expect(timeout.mock.calls).toContainEqual([deadline]);
+    expect(timeout.mock.calls).not.toContainEqual([deadline === 30_000 ? 25_000 : 30_000]);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledExactlyOnceWith("Hosted beta request failed", {
+      stage: "provider", reason: "TimeoutError", elapsedMs: expect.any(Number),
+    });
+  },
+);

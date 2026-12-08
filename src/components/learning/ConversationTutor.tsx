@@ -229,7 +229,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey }: { hostedBet
       id, chat: active, mode, ticket: memory?.enabled ? memory.generation : undefined,
       timer: window.setTimeout(() => resetWorker(hostedBeta
         ? "The tutor timed out. Your conversation is still here."
-        : "Local generation timed out. Reload the model and try a shorter question."), hostedBeta ? 35_000 : 180_000),
+        : "Local generation timed out. Reload the model and try a shorter question."), hostedBeta ? 40_000 : 180_000),
     };
     if (hostedBeta === "ready") {
       const controller = new AbortController();
