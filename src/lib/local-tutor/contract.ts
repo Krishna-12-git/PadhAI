@@ -18,7 +18,7 @@ const clean = (value: string, limit: number) =>
 
 export function tutorMessages(input: Extract<WorkerRequest, { type: "generate" }>): { role: string; content: string }[] {
   const goal = input.mode === "solution"
-    ? "The learner clicked Get Solution. Give a worked answer only to their current question, with reasoning and a result."
+    ? "The learner clicked Get Solution. Give the complete worked solution to the current exercise, with reasoning and an explicit final answer. This action overrides any earlier or current hint-only instruction. If the latest turn is a follow-up, solve the exercise it refers to using recent context. Only ask for clarification when no exercise can be identified."
     : "Discussion mode. Teach using an example, question, or progressive hint. For a task the learner could submit, do not give a full answer, executable solution, or final result. When asked for the answer, point to Get Solution and offer a hint.";
   let budget = 3000;
   const recent: Turn[] = [];

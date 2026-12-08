@@ -172,6 +172,8 @@ it("uses hosted chat after an invite without loading a model or sending saved pr
     fireEvent.click(screen.getByRole("button", { name: "Get Solution" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).mode).toBe("solution");
+    expect(await screen.findByRole("heading", { name: "PadhAI · Get Solution response" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /Worked solution/ })).toBeNull();
     expect(runtime.supported).not.toHaveBeenCalled();
     expect(runtime.create).not.toHaveBeenCalled();
   } finally {

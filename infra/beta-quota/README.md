@@ -50,3 +50,29 @@ Before inviting other users, verify a complete browser exchange, Get Solution,
 reload and expiry, quota refusal, and both kill switches on an authenticated
 preview. Check that production and unauthorized previews deny the beta API
 and that no Worker bundle or model assets are requested by the hosted composer.
+
+## Public beta release gate
+
+The production path has a separate, default-off switch, `PADHAI_PUBLIC_BETA_ENABLED`.
+The Preview switch does not enable it. The initial public cohort is adults
+connecting from India. Before a separately approved launch, review audience
+eligibility, the public privacy notice (including retention, contact and
+rights), India DPDP obligations, and Vercel's noncommercial Hobby eligibility.
+Age self-attestation and IP location are screening mechanisms.
+
+For an approved noncommercial release, create a free Turnstile widget scoped
+to the exact public hostname. Configure `PADHAI_TURNSTILE_SITE_KEY` and
+`PADHAI_TURNSTILE_SECRET` only in production. Use a separate production
+session key. Keep the provider and quota credentials server-only and verify
+account-wide headroom. The public onboarding sends the Turnstile result to
+Siteverify and checks the action and hostname before issuing a session. It
+binds sessions to a daily pseudonymous address bucket (IPv6 /64). The same
+shared coordinator applies the one-dispatch, six-per-hour, and 2,500-daily
+limits across hosted access. The reserve and rate-limit ledger stores no
+chat contents or raw IP addresses. Shared networks and rotating proxies can
+affect individual access; the global cap still limits shared dispatches.
+
+Verify the real widget with an approved hostname, privacy notice, rejected
+challenge and geo cases, mobile browsers, quota exhaustion, and the live
+production kill path before widening access. Do not enable the production
+switch on a Preview review deployment.

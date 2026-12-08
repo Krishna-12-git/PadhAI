@@ -93,3 +93,44 @@ it("protects ordinary discussion and routes explicit worked solutions to solutio
   expect(String(upstream.mock.calls[1][1]?.body)).toContain("The learner clicked Get Solution");
   expect(upstream).toHaveBeenCalledTimes(2);
 });
+
+it("requires a production-specific opt-in and binds public join to Turnstile, region and rate identity", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("VERCEL_TARGET_ENV", "production");
+  vi.stubEnv("PADHAI_TURNSTILE_SITE_KEY", "example-site-key");
+  vi.stubEnv("PADHAI_TURNSTILE_SECRET", "private-turnstile-fixture");
+  const withIp = { "x-vercel-forwarded-for": "203.0.113.24" };
+  const join = { action: "join", challenge: "synthetic-challenge", consent: true };
+  expect((await POST(request(join, withIp))).status).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+  vi.stubEnv("PADHAI_PUBLIC_BETA_ENABLED", "1");
+  expect((await POST(request(join))).status).toBe(403);
+  upstream.mockResolvedValueOnce(Response.json({ success: true, hostname: "other.example", action: "join_beta" }));
+  expect((await POST(request(join, withIp))).status).toBe(403);
+  upstream.mockResolvedValueOnce(Response.json({ success: true, hostname: host, action: "join_beta" }));
+  const accepted = await POST(request(join, withIp));
+  expect(accepted.status).toBe(200);
+  const cookie = accepted.headers.get("set-cookie")!.split(";")[0];
+  expect((await POST(request(chat, { cookie, "x-vercel-forwarded-for": "203.0.113.25" }))).status).toBe(403);
+  upstream.mockResolvedValueOnce(new Response(null, { status: 429 }));
+  expect((await POST(request(chat, { cookie, ...withIp }))).status).toBe(429);
+  expect(upstream.mock.calls.map(([url]) => String(url))).toEqual([
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+    quotaUrl,
+  ]);
+});
+
+it("gives explicit solution authorization priority over a contextual hint request", async () => {
+  upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ result: { response: "Subtract five, then divide by three. x = 7." } }));
+  const question = "Why do I do that to both sides? Keep it at hint level.";
+  expect((await POST(authorizedRequest({ ...chat, mode: "solution", question, history: [
+    { role: "user", content: "For 3x + 5 = 26, give a hint." },
+    { role: "assistant", content: "Undo addition first." },
+  ] } as typeof chat))).status).toBe(200);
+  const { messages } = JSON.parse(String(upstream.mock.calls[1][1]?.body));
+  expect(messages[0].content).toContain("A request for hints in the latest message or prior turns is overridden");
+  expect(messages[0].content).not.toContain("unless they request a hint");
+  expect(messages[1].content).toContain("3x + 5 = 26");
+});

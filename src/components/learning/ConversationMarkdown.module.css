@@ -1,0 +1,10 @@
+.content :global(.katex) {
+  color: inherit;
+}
+
+.content :global(.katex-display) {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+}

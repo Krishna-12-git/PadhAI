@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { betaConfig, betaCookie, betaIdentity, betaRegion, betaSessionSeconds, redeemBetaInvite, type BetaConfig } from "@/lib/backend/hosted-beta/access";
+import { betaConfig, betaCookie, betaIdentity, betaRegion, betaSessionSeconds, redeemBetaInvite, redeemPublicBeta, type BetaConfig } from "@/lib/backend/hosted-beta/access";
 import { COMPLETION_LIMIT, GEMMA_CONTEXT_LIMIT, pilotNeurons, runHostedTutor } from "@/lib/backend/hosted-pilot/provider";
 import { readBoundedJson } from "@/lib/backend/request-body";
 import { jsonError, jsonOk } from "@/lib/backend/response";
@@ -11,6 +11,7 @@ export const maxDuration = 40;
 
 const inputSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("invite"), code: z.string().max(128), consent: z.literal(true) }),
+  z.strictObject({ action: z.literal("join"), challenge: z.string().min(1).max(2048), consent: z.literal(true) }),
   z.strictObject({
     action: z.literal("chat"),
     mode: z.enum(["discussion", "solution"]),
@@ -44,14 +45,18 @@ export async function POST(request: NextRequest) {
   const parsed = inputSchema.safeParse(data);
   if (!parsed.success) return jsonError("Invalid beta request.", 400);
   const input = parsed.data;
-  if (input.action === "invite") {
-    const cookie = redeemBetaInvite(input.code, config);
-    if (!cookie) return jsonError("This invite is unavailable.", 403);
+  if (input.action === "invite" || input.action === "join") {
+    let cookie;
+    try {
+      cookie = input.action === "invite" ? redeemBetaInvite(input.code, config)
+        : await redeemPublicBeta(input.challenge, request.headers, config);
+    } catch { return jsonError("Beta access is temporarily unavailable.", 503); }
+    if (!cookie) return jsonError("Beta access could not be verified.", 403);
     const response = jsonOk({ ok: true });
     response.cookies.set(betaCookie, cookie, { httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: betaSessionSeconds });
     return response;
   }
-  const uid = betaIdentity(request.cookies.get(betaCookie)?.value, config);
+  const uid = betaIdentity(request.cookies.get(betaCookie)?.value, config, Date.now(), request.headers);
   if (!uid) return jsonError("A valid beta invite is required.", 403);
   if (input.mode === "discussion" && asksCompleteAnswer(input.question)) {
     return jsonError("Use Get Solution for a worked answer, or ask for a hint.", 400);

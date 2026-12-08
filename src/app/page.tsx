@@ -8,12 +8,13 @@ async function BetaHome() {
   const requestHeaders = await headers();
   const config = betaConfig(requestHeaders);
   if (!config || !betaRegion(requestHeaders, config)) return <ConversationTutor />;
-  const authorized = betaIdentity((await cookies()).get(betaCookie)?.value, config);
-  return <ConversationTutor hostedBeta={authorized ? "ready" : "locked"} />;
+  const authorized = betaIdentity((await cookies()).get(betaCookie)?.value, config, undefined, requestHeaders);
+  return <ConversationTutor hostedBeta={authorized ? "ready" : "locked"} publicBetaSiteKey={config.publicBeta ? config.siteKey : undefined} />;
 }
 
 export default function HomePage() {
   if (localTutorEnabled()) return <CodingTutorApp localAI />;
-  if (process.env.VERCEL_ENV === "preview" && process.env.PADHAI_BETA_ENABLED === "1") return <BetaHome />;
+  if ((process.env.VERCEL_ENV === "preview" && process.env.PADHAI_BETA_ENABLED === "1") ||
+      (process.env.VERCEL_ENV === "production" && process.env.PADHAI_PUBLIC_BETA_ENABLED === "1")) return <BetaHome />;
   return <ConversationTutor />;
 }

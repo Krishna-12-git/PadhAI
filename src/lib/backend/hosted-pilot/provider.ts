@@ -32,14 +32,15 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
   const mode = scenario.mode ?? "discussion";
   const candidate = adaptive ? adaptiveTurn(history, scenario.question, scenario.language === "English" ? { language: "English", script: "Latin" }
     : scenario.language === "Devanagari Hindi" ? { language: "Hindi", script: "Devanagari" }
-    : { language: "Hinglish", script: "Latin" }, token, scenario.traceSource) : undefined;
+    : { language: "Hinglish", script: "Latin" }, token, scenario.traceSource, mode) : undefined;
   const messages = tutorMessages({
     type: "generate", id: index, mode, history: candidate?.context.history ?? history, question: scenario.question,
   });
-  const quality = "For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words. Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first unless they request a hint. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
+  const quality = "For unrelated casual requests, redirect naturally to learning. Keep the reply to about 100 words. Prioritize precise mechanisms and check that examples and follow-up questions are physically or logically possible. Answer the learner’s actual question first. When correcting confusion, identify what is unclear and change the explanation method. Use approachable peer language without pet names. Respect requests for the number of hints or sentences.";
   if (candidate) {
     messages[0].content = messages[0].content.split("Use brief plain text or simple Markdown.")[0]
-      + quality + "\n" + candidate.instructions;
+      + quality
+      + "\n" + candidate.instructions;
   } else {
     messages[0].content += `\nUse ${scenario.language} for this turn. ${quality}`;
   }

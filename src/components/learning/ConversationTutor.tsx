@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Script from "next/script";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PadhAIIntelligenceOrb } from "@/components/brand/PadhAIIntelligenceOrb";
 import { PadhAILogo, PadhAILogoIcon } from "@/components/brand/PadhAILogo";
@@ -47,9 +48,10 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "ready" } = {}) {
+export function ConversationTutor({ hostedBeta, publicBetaSiteKey }: { hostedBeta?: "locked" | "ready"; publicBetaSiteKey?: string } = {}) {
   const [phase, setPhase] = useState<Phase>(hostedBeta === "ready" ? "ready" : "checking");
   const hostedRequest = useRef<AbortController | null>(null);
+  const [consented, setConsented] = useState(false);
   const [redeeming, setRedeeming] = useState(false);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
@@ -180,13 +182,16 @@ export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "rea
     try {
       const response = await fetch("/api/beta", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "invite", code: String(fields.get("invite") ?? "").trim(), consent: fields.has("consent") }),
+        body: JSON.stringify(publicBetaSiteKey
+          ? { action: "join", challenge: String(fields.get("cf-turnstile-response") ?? ""), consent: fields.has("consent") }
+          : { action: "invite", code: String(fields.get("invite") ?? "").trim(), consent: fields.has("consent") }),
       });
       if (response.ok) { window.location.reload(); return; }
-      setNotice("This invite is unavailable or the beta is paused.");
+      setNotice(publicBetaSiteKey ? "Beta access could not be verified. Try the challenge again." : "This invite is unavailable or the beta is paused.");
     } catch {
       setNotice("The beta is temporarily unavailable.");
     } finally {
+      if (publicBetaSiteKey) (window as Window & { turnstile?: { reset: () => void } }).turnstile?.reset();
       setRedeeming(false);
     }
   }
@@ -313,7 +318,7 @@ export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "rea
   const ready = phase === "ready";
   const hasMessages = chat.turns.length > 0;
   const showSetup = !hostedBeta && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || (hostedBeta ? hostedBeta === "locked" ? "An invite is required." : busy ? "PadhAI is thinking…" : "Hosted tutor ready." : {
+  const status = notice || (hostedBeta ? hostedBeta === "locked" ? publicBetaSiteKey ? "Confirm eligibility to join the beta." : "An invite is required." : busy ? "PadhAI is thinking…" : "Hosted tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
     idle: "AI tutoring is under development. On-device replies require a one-time model download.",
@@ -379,7 +384,7 @@ export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "rea
           {chat.turns.map((turn, index) => <article key={index} data-role={turn.role} data-solution={turn.solution ? "true" : undefined} className={styles.message}>
             {turn.role === "assistant" && <PadhAILogoIcon className={styles.messageLogo} />}
             <div className={styles.messageBody}>
-              <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Worked solution" : "PadhAI"}</h2>
+              <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Get Solution response" : "PadhAI"}</h2>
               {turn.role === "user" ? <p dir="auto" className={styles.learnerText}>{turn.content}</p>
                 : <div dir="auto" className={styles.markdown}><ConversationMarkdown content={turn.content} /></div>}
             </div>
@@ -394,12 +399,18 @@ export function ConversationTutor({ hostedBeta }: { hostedBeta?: "locked" | "rea
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
-          {hostedBeta === "locked" && <form className={styles.setup} aria-label="Hosted tutor invite"
+          {hostedBeta === "locked" && <form className={styles.setup} aria-label={publicBetaSiteKey ? "Join hosted tutor beta" : "Hosted tutor invite"}
             onSubmit={(event) => { event.preventDefault(); void redeemInvite(event.currentTarget); }}>
             <div>
               <h2>Hosted tutor beta</h2>
-              <label>Invite code <input name="invite" type="password" autoComplete="off" required maxLength={128} /></label>
-              <p><label><input name="consent" type="checkbox" required /> I am 18 or older and agree that this chat is sent to Cloudflare Workers AI.</label></p>
+              {publicBetaSiteKey ? <>
+                <p>For adults connecting from India. Keep personal details out of chat. Cloudflare processes your messages and verifies access to prevent abuse.</p>
+              </> : <label>Invite code <input name="invite" type="password" autoComplete="off" required maxLength={128} /></label>}
+              <p><label><input name="consent" type="checkbox" required onChange={(event) => { if (event.currentTarget.checked) setConsented(true); }} /> I am 18 or older and agree that this chat is sent to Cloudflare Workers AI.</label></p>
+              {publicBetaSiteKey && consented && <>
+                <div className="cf-turnstile" data-sitekey={publicBetaSiteKey} data-action="join_beta" data-size="flexible" />
+                <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+              </>}
               <button className={styles.setupAction} disabled={redeeming}>Join beta</button>
             </div>
           </form>}

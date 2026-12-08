@@ -675,3 +675,29 @@ before any inference. The dashboard showed about 2.56k daily neurons at
 activation. This was a short functional verification, not a new benchmark.
 Public access remains gated by broader teaching and mode-adherence evaluation,
 eligible audiences and regions, and production privacy and abuse review.
+
+### Increment 2E.2 — Solution and public beta readiness
+
+Get Solution now explicitly overrides hint-only language in the current and
+previous turns, including when the latest question references an earlier
+exercise. The displayed label identifies the action without asserting the
+model completed the exercise. KaTeX renders inline and display equations
+with MathML, blocked external resources, and bounded macro and size settings.
+
+A separate production-only switch, disabled by default, prepares an adult
+India beta without invitations or Vercel sign-in. It checks explicit
+attestation, the Vercel country signal, and the free Turnstile challenge
+server-side, including challenge action and hostname. Signed sessions are
+bound to a rotating pseudonymous address bucket. The existing shared
+coordinator still limits the session cohort to six attempts per hour and
+2500 neurons per UTC day overall, retaining unknown usage reservations.
+Saved memory stays local. The deployment checklist documents privacy,
+eligibility, quota and activation prerequisites.
+
+**Production acceptance pending.** Confirm the published privacy notice,
+adult audience safeguards, India obligations and continued noncommercial
+hosting eligibility. Verify the production-domain Turnstile widget and
+shutdown/refusal behavior before widening access. Confirm same-day
+account headroom before activation and keep other Workers AI workloads
+inside the remaining allowance. This increment does not activate public
+access or configure a production widget.

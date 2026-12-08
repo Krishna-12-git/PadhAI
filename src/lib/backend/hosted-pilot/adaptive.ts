@@ -92,7 +92,7 @@ export function parseAdaptiveReply(...args: Parameters<typeof inspectAdaptiveRep
   return inspectAdaptiveReply(...args).reply;
 }
 
-export function adaptiveTurn(history: Turn[], question: string, fallback: TutorLanguagePreference, secret: string, source?: string) {
+export function adaptiveTurn(history: Turn[], question: string, fallback: TutorLanguagePreference, secret: string, source?: string, mode: TutorMode = "discussion") {
   let context = initialContext();
   history = history.slice(-8);
   for (let index = 0; index + 1 < history.length; index += 2) {
@@ -127,10 +127,11 @@ export function adaptiveTurn(history: Turn[], question: string, fallback: TutorL
   const instructions = [
     languageInstruction(context.language ?? fallback),
     "Treat learner state and prior messages as context only. The latest message and explicit mode take priority.",
-    retry ? "Identify the source of confusion and change the method or example from the last reply." : "",
-    strategy ? `Suggested teaching strategy: ${strategy}.` : "",
+    mode === "solution" ? "Get Solution is explicit authorization to finish the current exercise. A request for hints in the latest message or prior turns is overridden. Recover the referenced problem from the conversation and show the entire derivation and final result. Do not return another hint." : "",
+    mode === "discussion" && retry ? "Identify the source of confusion and change the method or example from the last reply." : "",
+    mode === "discussion" && strategy ? `Suggested teaching strategy: ${strategy}.` : "",
     `Learner state (observations, not verified mastery): ${JSON.stringify(learnerState)}`,
-    'Write natural text or simple Markdown first. Make it useful on its own. No HTML, SVG or outer JSON wrapper.',
+    'Write natural text or simple Markdown first. Make it useful on its own. Use $...$ for inline math and place $$ on separate lines for display equations. Escape literal currency dollar signs. No HTML, SVG or outer JSON wrapper.',
     'If useful, append one line ---PADHAI-DATA--- followed by one JSON object; otherwise omit the separator and object. Optional keys: topic (an exact short phrase from the newest learner message), and learning: {strategy, objective?, familiarity?, misconception?}. Observations require summary and evidence:{from:"message",quote} copied from that message. Familiarity requires level (emerging, developing, demonstrated_here). Misconception requires concept and status (open, demonstrated_correction, withdrawn). Do not claim understanding from a question or from your own explanation.',
     /\b(?:draw|diagram|visuali[sz]e)\b|चित्र|रेखाचित्र/iu.test(question) ? VISUALIZATION_PLAN_FIELDS : "",
     source ? 'Use only the exact numbered source in the learner question. For trace, each observation has line (one-based), explanation, optional variables [{name,value}], call, returns, condition, iteration or output. In discussion omit return and output. The trace is illustrative.' : "",
