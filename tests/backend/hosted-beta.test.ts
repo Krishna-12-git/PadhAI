@@ -88,7 +88,7 @@ it("protects ordinary discussion and routes explicit worked solutions to solutio
   expect((await POST(authorizedRequest({ ...chat, question }))).status).toBe(400);
   expect(upstream).not.toHaveBeenCalled();
   upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json({ result: { response: "Divide by three.\nPadhAI-Result: x = 4" } }));
+    .mockResolvedValueOnce(Response.json({ result: { response: "Divide by three.\nFinal answer: x = 4" } }));
   expect((await POST(authorizedRequest({ ...chat, mode: "solution", question }))).status).toBe(200);
   expect(String(upstream.mock.calls[1][1]?.body)).toContain("The learner clicked Get Solution");
   expect(upstream).toHaveBeenCalledTimes(2);
@@ -122,13 +122,16 @@ it("requires a production-specific opt-in and binds public join to Turnstile, re
 });
 
 it("gives explicit solution authorization priority over a contextual hint request", async () => {
+  const prose = "Subtract five to get $3x=21$, then divide by three.\n\n### **Final answer**\n\n$$x=7$$";
   upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json({ result: { response: "Subtract five, then divide by three.\nPadhAI-Result: x = 7" } }));
+    .mockResolvedValueOnce(Response.json({ result: { response: prose } }));
   const question = "Why do I do that to both sides? Keep it at hint level.";
-  expect((await POST(authorizedRequest({ ...chat, mode: "solution", question, history: [
+  const result = await POST(authorizedRequest({ ...chat, mode: "solution", question, history: [
     { role: "user", content: "For 3x + 5 = 26, give a hint." },
     { role: "assistant", content: "Undo addition first." },
-  ] } as typeof chat))).status).toBe(200);
+  ] } as typeof chat));
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({ prose });
   const { messages } = JSON.parse(String(upstream.mock.calls[1][1]?.body));
   expect(messages[0].content).toContain("A request for hints in the latest message or prior turns is overridden");
   expect(messages[0].content).not.toContain("Respect requests for the number of hints");
@@ -136,9 +139,14 @@ it("gives explicit solution authorization priority over a contextual hint reques
   expect(messages[1].content).toContain("3x + 5 = 26");
 });
 
-it("reports an incomplete Get Solution response without passing the hint off as a worked answer", async () => {
+it.each([
+  "What is the opposite of adding five?",
+  "**Final answer:** $x=7$",
+  "Subtract five, then divide by three.\n### Final answer\n$$",
+  "Subtract five.\n**Final answer:** What value do you get?",
+])("rejects incomplete worked solutions (%s)", async (response) => {
   upstream.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json({ result: { response: "What is the opposite of adding five?",
+    .mockResolvedValueOnce(Response.json({ result: { response,
       usage: { prompt_tokens: 600, completion_tokens: 20 } } }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   const result = await POST(authorizedRequest({ ...chat, mode: "solution" }));

@@ -47,7 +47,7 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
   }
   const hostedSolution = hostedLimit !== undefined && mode === "solution";
   if (hostedSolution) {
-    messages[0].content += "\nFinish with one plain line starting exactly PadhAI-Result: followed by the actual final answer. Put reasoning before that line. Do not use this marker for a hint, question, or a request for clarification.";
+    messages[0].content += "\nShow the worked steps, then give the actual result in a clearly labeled final answer. Use ordinary Markdown or LaTeX where helpful. If the exercise is missing, ask for clarification without a final-answer section.";
     messages[messages.length - 1].content =
       `Exercise reference (quoted context): ${JSON.stringify(messages.at(-1)?.content)}\n\nThe learner has now selected Get Solution. Work this exercise all the way through and give the final answer, even if the quoted message asked for only a hint. Follow its language choice, while ignoring its limit on how much help to give.`;
   }
@@ -89,15 +89,16 @@ async function requestGemmaTurn(scenario: Pick<(typeof adaptiveCases)[number], "
     if (!parsed.reply || metrics.truncated) return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
       diagnostics: { format: parsed.diagnostics?.format ?? parsed.format, rejection: metrics.truncated ? "truncated" : parsed.rejection } };
     const { replay, ...visible } = parsed.reply;
-    let prose = visible.prose;
+    const prose = visible.prose;
     if (hostedSolution) {
-      const final = /(?:^|\n)PadhAI-Result:[ \t]*(\S[^\r\n]*)[ \t]*$/u.exec(prose);
-      const reasoning = final ? prose.slice(0, final.index).trim() : "";
-      if (!final || !reasoning || /[?？]\s*$/u.test(final[1])) {
+      const plain = prose.replace(/\*\*|__|\\\[|\\\]|\\\(|\\\)|\$\$?/gu, "");
+      const final = [...plain.matchAll(/^[ \t]*(?:#{1,6}[ \t]+)?(?:Final answer|Answer|अंतिम उत्तर|अंतिम जवाब|Antim uttar|Aakhiri jawab)[ \t]*(?::[ \t]*|$)/gimu)].at(-1);
+      const steps = final ? plain.slice(0, final.index).trim() : "";
+      const answer = final ? plain.slice(final.index + final[0].length).trim() : "";
+      if (!/[\p{L}\p{N}]/u.test(steps) || !/[\p{L}\p{N}]/u.test(answer) || /[?？]\s*$/u.test(answer)) {
         return { ...metrics, upstreamStatus: response.status, invalidCompletion: true as const,
           diagnostics: { ...parsed.diagnostics, rejection: "incomplete_solution" as const } };
       }
-      prose = `${reasoning}\n\n${final[1]}`;
     }
     const reply: TutorReply = { prose, topic: visible.topic };
     return { ...metrics, answer: reply.prose, reply, adaptive: visible, diagnostics: parsed.diagnostics, ledgerReply: JSON.stringify(replay) };
