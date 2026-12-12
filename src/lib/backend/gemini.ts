@@ -233,7 +233,7 @@ export async function evaluateBinarySearchAttempt(params: {
 export async function generateTutorContent(
   prompt: string,
   config: Pick<GenerateContentConfig,
-    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens">,
+    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens" | "responseMimeType">,
   signal?: AbortSignal
 ) {
   const {
@@ -261,8 +261,8 @@ export async function generateTutorContent(
         model: geminiModel,
         contents: prompt,
         config: {
-          ...config,
           responseMimeType: "application/json",
+          ...config,
           temperature: 0.35,
           abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         },

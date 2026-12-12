@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { POST } from "@/app/api/beta/route";
+import { POST } from "@/lib/backend/hosted-beta/archived-route";
 import { betaConfig, betaIdentity, redeemBetaInvite } from "@/lib/backend/hosted-beta/access";
 
 const host = "preview.example.test";

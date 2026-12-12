@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Script from "next/script";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PadhAIIntelligenceOrb } from "@/components/brand/PadhAIIntelligenceOrb";
 import { PadhAILogo, PadhAILogoIcon } from "@/components/brand/PadhAILogo";
@@ -48,13 +47,9 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail }: {
-  hostedBeta?: "locked" | "ready"; publicBetaSiteKey?: string; privacyEmail?: string;
-} = {}) {
-  const [phase, setPhase] = useState<Phase>(hostedBeta === "ready" ? "ready" : "checking");
+export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boolean } = {}) {
+  const [phase, setPhase] = useState<Phase>(geminiLocal ? "ready" : "checking");
   const hostedRequest = useRef<AbortController | null>(null);
-  const [consented, setConsented] = useState(false);
-  const [redeeming, setRedeeming] = useState(false);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
   const [progress, setProgress] = useState<number>();
@@ -77,7 +72,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
 
   useEffect(() => {
     let mounted = true;
-    if (!hostedBeta) void browserCanRunTutor().catch(() => false).then((supported) => {
+    if (!geminiLocal) void browserCanRunTutor().catch(() => false).then((supported) => {
       if (mounted) setPhase(supported ? "idle" : "unsupported");
     });
     const desktop = window.matchMedia?.("(min-width: 800px)");
@@ -96,7 +91,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
       window.clearTimeout(pending.current?.timer);
       pending.current = null;
     };
-  }, [hostedBeta]);
+  }, [geminiLocal]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -124,7 +119,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
     pending.current = null;
     setBusy(false);
     setProgress(undefined);
-    setPhase(hostedBeta === "ready" ? "ready" : "idle");
+    setPhase(geminiLocal ? "ready" : "idle");
     setNotice(message);
   }
 
@@ -177,27 +172,6 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
     }
   }
 
-  async function redeemInvite(form: HTMLFormElement) {
-    const fields = new FormData(form);
-    setRedeeming(true);
-    setNotice("");
-    try {
-      const response = await fetch("/api/beta", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(publicBetaSiteKey
-          ? { action: "join", challenge: String(fields.get("cf-turnstile-response") ?? ""), consent: fields.has("consent") }
-          : { action: "invite", code: String(fields.get("invite") ?? "").trim(), consent: fields.has("consent") }),
-      });
-      if (response.ok) { window.location.reload(); return; }
-      setNotice(publicBetaSiteKey ? "Beta access could not be verified. Try the challenge again." : "This invite is unavailable or the beta is paused.");
-    } catch {
-      setNotice("The beta is temporarily unavailable.");
-    } finally {
-      if (publicBetaSiteKey) (window as Window & { turnstile?: { reset: () => void } }).turnstile?.reset();
-      setRedeeming(false);
-    }
-  }
-
   function newChat() {
     if (!chat.turns.length && !chat.draft) return composer.current?.focus();
     const id = ++sequence.current;
@@ -208,7 +182,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
   }
 
   function generate(mode: TutorMode) {
-    if (phase !== "ready" || pending.current || (!worker.current && hostedBeta !== "ready")) return;
+    if (phase !== "ready" || pending.current || (!worker.current && !geminiLocal)) return;
     const question = (mode === "solution" ? lastQuestion : chat.draft)?.trim();
     if (!question) return;
     setNotice("");
@@ -229,24 +203,24 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
     setBusy(true);
     pending.current = {
       id, chat: active, mode, ticket: memory?.enabled ? memory.generation : undefined,
-      timer: window.setTimeout(() => resetWorker(hostedBeta
+      timer: window.setTimeout(() => resetWorker(geminiLocal
         ? "The tutor timed out. Your conversation is still here."
-        : "Local generation timed out. Reload the model and try a shorter question."), hostedBeta ? 40_000 : 180_000),
+        : "Local generation timed out. Reload the model and try a shorter question."), geminiLocal ? 40_000 : 180_000),
     };
-    if (hostedBeta === "ready") {
+    if (geminiLocal) {
       const controller = new AbortController();
       hostedRequest.current = controller;
       // Send only this conversation; saved preferences and memory never travel.
       const context = history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 800) }));
-      void fetch("/api/beta", {
+      void fetch("/api/conversation", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", mode, question, history: context }), signal: controller.signal,
+        body: JSON.stringify({ mode, question, history: context }), signal: controller.signal,
       }).then(async (response) => {
         const reply = await response.json();
         if (response.ok && typeof reply.prose === "string") onWorkerMessage({ type: "result", id, reply });
         else onWorkerMessage({ type: "error", id, message: response.status === 429
-          ? "The hosted beta is busy or has reached its usage limit. Please try later."
-          : response.status === 403 ? "Hosted beta access expired or is paused. Refresh to check access."
+          ? "The Gemini quota is temporarily exhausted."
+          : response.status === 403 ? "The Gemini tutor is unavailable here."
           : response.status === 422 ? "The tutor did not finish a worked answer. Try Get Solution again later."
           : "The hosted tutor could not reply. Your conversation is still here." });
       }).catch(() => {
@@ -320,8 +294,8 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
 
   const ready = phase === "ready";
   const hasMessages = chat.turns.length > 0;
-  const showSetup = !hostedBeta && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || (hostedBeta ? hostedBeta === "locked" ? publicBetaSiteKey ? "Confirm eligibility to join the beta." : "An invite is required." : busy ? "PadhAI is thinking…" : "Hosted tutor ready." : {
+  const showSetup = !geminiLocal && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
+  const status = notice || (geminiLocal ? busy ? "PadhAI is thinking…" : "Gemini tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
     idle: "AI tutoring is under development. On-device replies require a one-time model download.",
@@ -361,7 +335,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
               aria-expanded={showSetup} aria-controls={showSetup ? "local-tutor-setup" : undefined}>
               <Icon name="chip" /> Experimental AI
             </button>
-          : <span className={styles.experimental}><Icon name="chip" /> {hostedBeta ? "Hosted AI beta" : "Experimental AI"}</span>}
+          : <span className={styles.experimental}><Icon name="chip" /> {geminiLocal ? "Gemini" : "Experimental AI"}</span>}
       </header>
 
       <div className={styles.viewport} ref={viewport}>
@@ -402,27 +376,6 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
-          {privacyEmail && <details className={styles.privacyNotice}>
-            <summary>Privacy and AI processing</summary>
-            <p>Cloudflare Workers AI processes your message and recent conversation context to reply. Saved learning memory stays in this browser. Keep personal details out of chat.</p>
-            <p>Cloudflare Turnstile checks for abuse. PadhAI uses your connection’s country for eligibility and a daily pseudonymous network identifier for rate limits. Your beta session expires within eight hours.</p>
-            <p>See <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare’s data handling and retention policy</a>. For privacy questions or requests, email <a href={`mailto:${privacyEmail}`}>{privacyEmail}</a>.</p>
-          </details>}
-          {hostedBeta === "locked" && <form className={styles.setup} aria-label={publicBetaSiteKey ? "Join hosted tutor beta" : "Hosted tutor invite"}
-            onSubmit={(event) => { event.preventDefault(); void redeemInvite(event.currentTarget); }}>
-            <div>
-              <h2>Hosted tutor beta</h2>
-              {publicBetaSiteKey ? <>
-                <p>For adults connecting from India. Keep personal details out of chat. Cloudflare processes your messages and verifies access to prevent abuse.</p>
-              </> : <label>Invite code <input name="invite" type="password" autoComplete="off" required maxLength={128} /></label>}
-              <p><label><input name="consent" type="checkbox" required onChange={(event) => { if (event.currentTarget.checked) setConsented(true); }} /> I am 18 or older and agree that this chat is sent to Cloudflare Workers AI.</label></p>
-              {publicBetaSiteKey && consented && <>
-                <div className="cf-turnstile" data-sitekey={publicBetaSiteKey} data-action="join_beta" data-size="flexible" />
-                <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
-              </>}
-              <button className={styles.setupAction} disabled={redeeming}>Join beta</button>
-            </div>
-          </form>}
           {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
             <span className={styles.setupIcon}><Icon name="chip" /></span>
             <div>
@@ -458,7 +411,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
               <div>
                 {ready && lastQuestion && <button type="button" className={styles.solution} disabled={busy} onClick={() => generate("solution")}>Get Solution</button>}
                 {busy ? <button type="button" className={styles.solution}
-                  onClick={() => resetWorker(hostedBeta ? "Stopped waiting for the reply." : "Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
+                  onClick={() => resetWorker(geminiLocal ? "Stopped waiting for the reply." : "Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
                   : <button type="submit" className={styles.send} aria-label="Send" disabled={!ready || !chat.draft.trim()}><Icon name="send" /></button>}
               </div>
             </div>
@@ -467,7 +420,9 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
             <p role="status">{status}</p>
             {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
           </div>
-          <p className={styles.privacyNotice}>{hostedBeta ? "Your messages and recent chat context are sent to Cloudflare Workers AI. Saved learning memory stays in this browser." : "Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings."}</p>
+          <p className={styles.privacyNotice}>{geminiLocal
+            ? <>Your messages and recent chat context are sent to Google Gemini. On the free tier, Google may use prompts and replies to improve its services, and human reviewers may see them. Keep personal, sensitive, and confidential information out of chat. Saved learning memory stays in this browser. <a href="https://aistudio.google.com/docs/terms#data-use-unpaid">Gemini data terms</a></>
+            : "Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings."}</p>
         </div>
       </div>
     </main>
@@ -475,7 +430,7 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail 
       setSettingsOpen(false);
       window.requestAnimationFrame(() => settingsReturnFocus.current?.focus());
     }} resumeBlocked={busy}
-      onResume={hostedBeta ? undefined : (key, generation, label, preferences) => {
+      onResume={geminiLocal ? undefined : (key, generation, label, preferences) => {
         const current = browserMemory.read().memory;
         if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;
         prepareDraft(resumeMessage(label, preferences));
