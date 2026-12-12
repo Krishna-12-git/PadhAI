@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import HomePage from "@/app/page";
+import { CodingTutorApp } from "@/components/learning/CodingTutorApp";
 import { resumeMessage } from "@/lib/learning-memory/contract";
 import { STORAGE_KEY } from "@/lib/learning-memory/storage";
 import type { CodingTutorRequest } from "@/lib/backend/coding-tutor-contract";
@@ -47,7 +47,7 @@ function mockTutor(handle: (input: CodingTutorRequest, signal?: AbortSignal | nu
 
 async function start() {
   const user = userEvent.setup();
-  render(<HomePage />);
+  render(<CodingTutorApp localAI />);
   await user.click(screen.getByRole("button", { name: /Start Learning/ }));
   await screen.findByRole("heading", { name: "Coding Tutor" });
   return user;

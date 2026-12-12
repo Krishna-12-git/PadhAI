@@ -1,4 +1,4 @@
-import { localTutorEnabled } from "./deployment-mode";
+import { localTutorEnabled, publicGeminiRegion } from "./deployment-mode";
 import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import type { HintNumber, TutorHistoryTurn, TutorResponse } from "@/types/api";
 import { BINARY_SEARCH_SYSTEM_INSTRUCTION } from "./binary-search-problem";
@@ -233,8 +233,9 @@ export async function evaluateBinarySearchAttempt(params: {
 export async function generateTutorContent(
   prompt: string,
   config: Pick<GenerateContentConfig,
-    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens">,
-  signal?: AbortSignal
+    "systemInstruction" | "responseSchema" | "responseJsonSchema" | "maxOutputTokens" | "responseMimeType">,
+  signal?: AbortSignal,
+  publicHeaders?: Headers
 ) {
   const {
     geminiApiKey,
@@ -243,7 +244,8 @@ export async function generateTutorContent(
     isGeminiConfigured,
   } = getServerEnv();
 
-  if (!localTutorEnabled() || !isGeminiConfigured) {
+  const publicRequest = !!publicHeaders && publicGeminiRegion(publicHeaders);
+  if ((!localTutorEnabled() && !publicRequest) || !isGeminiConfigured) {
     throw new GeminiNotConfiguredError();
   }
 
@@ -261,8 +263,8 @@ export async function generateTutorContent(
         model: geminiModel,
         contents: prompt,
         config: {
-          ...config,
           responseMimeType: "application/json",
+          ...config,
           temperature: 0.35,
           abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         },
@@ -278,7 +280,7 @@ export async function generateTutorContent(
       const isRetryable =
         lastClassifiedError.kind === "network_error" ||
         lastClassifiedError.kind === "provider_failure";
-      if (!isRetryable || attempt > 0 || elapsedMs >= geminiTimeoutMs * 0.75) {
+      if (publicRequest || !isRetryable || attempt > 0 || elapsedMs >= geminiTimeoutMs * 0.75) {
         break;
       }
       await new Promise((resolve) =>

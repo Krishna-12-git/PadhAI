@@ -114,3 +114,94 @@ it("reports provider reasoning tokens without returning reasoning text", async (
   expect(payload).toMatchObject({ answer: "Visible answer", outputTokens: 120, reasoningTokens: 40 });
   expect(JSON.stringify(payload)).not.toContain("Private reasoning");
 });
+
+it("requires a same-day reservation for adaptive Gemma and preserves validated state across real sequential turns", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  expect((await POST(request())).status).toBe(403);
+  stubAdaptiveQuota();
+  expect((await POST(request('{"caseId":41}'))).status).toBe(409);
+  upstream.mockImplementation(async () => Response.json({ result: { response: JSON.stringify({
+    prose: "The angle changes during the day.", kind: "explanation", topic: "shadow",
+    learning: { strategy: "analogy" }, visualIntent: "diagram", diagram: { bad: true },
+  }), usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
+  const response = await POST(request('{"caseId":40}'));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.adaptive).toMatchObject({ topic: "shadow", prose: "The angle changes during the day." });
+  expect(result.adaptive.diagram).toBeUndefined();
+  expect(result.ledgerReply).toBeUndefined();
+  expect((await POST(request('{"caseId":41}'))).status).toBe(200);
+  const [, config] = upstream.mock.calls[1];
+  const body = JSON.parse(String(config?.body));
+  expect(body.messages[0].content).toContain("Hindi in Devanagari");
+  expect(body.messages[0].content).toContain('"previousStrategy":"analogy"');
+  expect(body.messages[2].content).toBe(result.answer);
+  expect(JSON.stringify(body)).not.toContain("higher solar elevation");
+  expect((await POST(request('{"caseId":41}'))).status).toBe(429);
+  expect(upstream).toHaveBeenCalledTimes(2);
+});
+
+function stubAdaptiveQuota() {
+  vi.stubEnv("PADHAI_PILOT_QUOTA_DAY", new Date().toISOString().slice(0, 10));
+  vi.stubEnv("PADHAI_PILOT_ACCOUNT_NEURONS", "452.2");
+}
+
+it("treats adaptive truncation as a failure and does not feed it into a follow-up", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockResolvedValue(Response.json({ result: { choices: [{ finish_reason: "length",
+    message: { content: '{"kind":"explanation","prose":"Partial."}' },
+  }] } }));
+  expect((await POST(request('{"caseId":40}'))).status).toBe(502);
+  expect((await POST(request('{"caseId":41}'))).status).toBe(409);
+  expect(upstream).toHaveBeenCalledOnce();
+});
+
+it("fits all 48 adaptive cases within the frozen provider request bounds", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockImplementation(async () => Response.json({ result: { response: JSON.stringify({
+    kind: "explanation", prose: "x".repeat(420), learning: { strategy: "concept" },
+  }), usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
+  for (let id = 1; id <= 48; id++) {
+    // Explicit solution cases need a worked reply kind even in this transport fixture.
+    if ([7, 17, 27, 45].includes(id)) {
+      upstream.mockResolvedValueOnce(Response.json({ result: { response: '{"kind":"solution","prose":"Synthetic worked response."}', usage: { prompt_tokens: 600, completion_tokens: 80 } } }));
+    }
+    const result = await POST(request(JSON.stringify({ caseId: id })));
+    expect(result.status, `case ${id}`).toBe(200);
+  }
+  expect(upstream).toHaveBeenCalledTimes(48);
+  for (const [, options] of upstream.mock.calls) {
+    const body = String(options?.body);
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(8192);
+    expect(JSON.parse(body)).toMatchObject({ max_completion_tokens: 512, stream: false, store: false });
+  }
+});
+
+
+it("holds Gemma's full context-window reservation when usage cannot be reconciled", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect((await POST(request())).status).toBe(502);
+  const denied = await POST(request('{"caseId":2}'));
+  expect(denied.status).toBe(429);
+  expect(await denied.json()).toMatchObject({ error: "Pilot allowance exhausted." });
+  expect(upstream).toHaveBeenCalledOnce();
+});
+
+it("returns plain text through the standard tutor reply shape without forwarding malformed metadata", async () => {
+  vi.stubEnv("PADHAI_PILOT_VARIANT", "adaptive");
+  stubAdaptiveQuota();
+  upstream.mockResolvedValue(Response.json({ result: {
+    response: "Most recent opener closes first.\n---PADHAI-DATA---\n{MALFORMED_PRIVATE",
+    usage: { prompt_tokens: 510, completion_tokens: 30 },
+  } }));
+  const result = await POST(request());
+  expect(result.status).toBe(200);
+  const payload = await result.json();
+  expect(payload.reply).toEqual({ prose: "Most recent opener closes first." });
+  expect(payload.diagnostics).toMatchObject({ metadata: "invalid" });
+  expect(JSON.stringify(payload)).not.toContain("MALFORMED_PRIVATE");
+});

@@ -47,8 +47,14 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor() {
-  const [phase, setPhase] = useState<Phase>("checking");
+export function ConversationTutor({ geminiLocal = false, publicGemini }: {
+  geminiLocal?: boolean; publicGemini?: "eligible" | "unavailable";
+} = {}) {
+  const [phase, setPhase] = useState<Phase>(geminiLocal ? "ready" : "checking");
+  const [adultConsent, setAdultConsent] = useState(false);
+  const [accessCode, setAccessCode] = useState("");
+  const canChat = !publicGemini || (publicGemini === "eligible" && adultConsent && accessCode.trim().length >= 32);
+  const hostedRequest = useRef<AbortController | null>(null);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
   const [progress, setProgress] = useState<number>();
@@ -71,7 +77,7 @@ export function ConversationTutor() {
 
   useEffect(() => {
     let mounted = true;
-    void browserCanRunTutor().catch(() => false).then((supported) => {
+    if (!geminiLocal) void browserCanRunTutor().catch(() => false).then((supported) => {
       if (mounted) setPhase(supported ? "idle" : "unsupported");
     });
     const desktop = window.matchMedia?.("(min-width: 800px)");
@@ -83,13 +89,14 @@ export function ConversationTutor() {
     return () => {
       mounted = false;
       desktop?.removeEventListener("change", closeDesktopDrawer);
+      hostedRequest.current?.abort();
       worker.current?.dispose();
       worker.current = null;
       window.clearTimeout(loadTimer.current);
       window.clearTimeout(pending.current?.timer);
       pending.current = null;
     };
-  }, []);
+  }, [geminiLocal]);
 
   useLayoutEffect(() => {
     const field = composer.current;
@@ -108,6 +115,8 @@ export function ConversationTutor() {
   }
 
   function resetWorker(message: string) {
+    hostedRequest.current?.abort();
+    hostedRequest.current = null;
     worker.current?.dispose();
     worker.current = null;
     window.clearTimeout(loadTimer.current);
@@ -115,7 +124,7 @@ export function ConversationTutor() {
     pending.current = null;
     setBusy(false);
     setProgress(undefined);
-    setPhase("idle");
+    setPhase(geminiLocal ? "ready" : "idle");
     setNotice(message);
   }
 
@@ -178,7 +187,7 @@ export function ConversationTutor() {
   }
 
   function generate(mode: TutorMode) {
-    if (phase !== "ready" || pending.current || !worker.current) return;
+    if (!canChat || phase !== "ready" || pending.current || (!worker.current && !geminiLocal)) return;
     const question = (mode === "solution" ? lastQuestion : chat.draft)?.trim();
     if (!question) return;
     setNotice("");
@@ -199,9 +208,33 @@ export function ConversationTutor() {
     setBusy(true);
     pending.current = {
       id, chat: active, mode, ticket: memory?.enabled ? memory.generation : undefined,
-      timer: window.setTimeout(() => resetWorker("Local generation timed out. Reload the model and try a shorter question."), 180_000),
+      timer: window.setTimeout(() => resetWorker(geminiLocal
+        ? "The tutor timed out. Your conversation is still here."
+        : "Local generation timed out. Reload the model and try a shorter question."), geminiLocal ? 40_000 : 180_000),
     };
-    worker.current.send({
+    if (geminiLocal) {
+      const controller = new AbortController();
+      hostedRequest.current = controller;
+      // Send only this conversation; saved preferences and memory never travel.
+      const context = history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 800) }));
+      void fetch("/api/conversation", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, question, history: context, ...(publicGemini ? { adultConsent, accessCode: accessCode.trim() } : {}) }),
+        signal: controller.signal,
+      }).then(async (response) => {
+        const reply = await response.json();
+        if (response.ok && typeof reply.prose === "string") onWorkerMessage({ type: "result", id, reply });
+        else onWorkerMessage({ type: "error", id, message: response.status === 429
+          ? "The Gemini quota is temporarily exhausted."
+          : response.status === 403 ? "Gemini access denied. Check your access code and connection."
+          : response.status === 422 ? "The tutor did not finish a worked answer. Try Get Solution again later."
+          : "The hosted tutor could not reply. Your conversation is still here." });
+      }).catch(() => {
+        if (!controller.signal.aborted) onWorkerMessage({ type: "error", id, message: "The hosted tutor is temporarily unavailable." });
+      }).finally(() => { if (hostedRequest.current === controller) hostedRequest.current = null; });
+      return;
+    }
+    worker.current?.send({
       type: "generate", id, mode, question, history: history.slice(-8),
       preference: preferences ? Object.values(preferences).join(", ") : undefined,
     });
@@ -265,17 +298,19 @@ export function ConversationTutor() {
     </>;
   }
 
-  const ready = phase === "ready";
+  const ready = canChat && phase === "ready";
   const hasMessages = chat.turns.length > 0;
-  const showSetup = !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || {
+  const showSetup = !geminiLocal && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
+  const status = notice || (publicGemini === "unavailable" ? "Gemini tutoring is restricted to approved adults connecting from India."
+    : publicGemini && !canChat ? "Enter your private access code and confirm eligibility to chat."
+    : geminiLocal ? busy ? "PadhAI is thinking…" : "Gemini tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
     idle: "AI tutoring is under development. On-device replies require a one-time model download.",
     loading: progress === undefined ? "Loading the on-device model…" : progress === 100
       ? "Download complete. Initializing the model…" : `Downloading model weights: ${progress}%`,
     ready: busy ? "PadhAI is thinking on this device…" : "On-device tutor ready.",
-  }[phase];
+  }[phase]);
 
   return <div className={styles.shell} data-sidebar={sidebarOpen}>
     <aside
@@ -308,7 +343,7 @@ export function ConversationTutor() {
               aria-expanded={showSetup} aria-controls={showSetup ? "local-tutor-setup" : undefined}>
               <Icon name="chip" /> Experimental AI
             </button>
-          : <span className={styles.experimental}><Icon name="chip" /> Experimental AI</span>}
+          : <span className={styles.experimental}><Icon name="chip" /> {geminiLocal ? "Gemini" : "Experimental AI"}</span>}
       </header>
 
       <div className={styles.viewport} ref={viewport}>
@@ -334,7 +369,7 @@ export function ConversationTutor() {
           {chat.turns.map((turn, index) => <article key={index} data-role={turn.role} data-solution={turn.solution ? "true" : undefined} className={styles.message}>
             {turn.role === "assistant" && <PadhAILogoIcon className={styles.messageLogo} />}
             <div className={styles.messageBody}>
-              <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Worked solution" : "PadhAI"}</h2>
+              <h2>{turn.role === "user" ? "You" : turn.solution ? "PadhAI · Get Solution response" : "PadhAI"}</h2>
               {turn.role === "user" ? <p dir="auto" className={styles.learnerText}>{turn.content}</p>
                 : <div dir="auto" className={styles.markdown}><ConversationMarkdown content={turn.content} /></div>}
             </div>
@@ -349,6 +384,20 @@ export function ConversationTutor() {
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
+          {publicGemini && <details className={styles.privacyNotice}>
+            <summary>Privacy and AI processing</summary>
+            <p>PadhAI is an adult learning portfolio project. It sends your messages and recent conversation context to Google Gemini to generate replies. Google may use free-tier inputs and replies to improve its products, and human reviewers may see them. Keep personal, sensitive, or confidential information out of chat.</p>
+            <p>Vercel processes network information to serve the site. PadhAI uses the connection country for eligibility and a hashed network identifier for short-lived rate limits. Chat history is kept in the current tab. Saved learning memory stays in this browser and can be cleared in Settings.</p>
+            <p><a href="https://aistudio.google.com/docs/terms#data-use-unpaid">Google data terms</a>{" · "}<a href="https://vercel.com/legal/privacy-notice">Vercel privacy notice</a></p>
+          </details>}
+          {publicGemini === "eligible" && <div className={styles.privacyNotice}>
+            <label>Private access code <input type="password" autoComplete="off" maxLength={128} value={accessCode}
+              onChange={(event) => setAccessCode(event.currentTarget.value)} /></label>
+            {" "}<label>
+            <input type="checkbox" checked={adultConsent} onChange={(event) => setAdultConsent(event.currentTarget.checked)} />
+            {" "}I am 18 or older and agree to send this chat to Google Gemini.
+            </label>
+          </div>}
           {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
             <span className={styles.setupIcon}><Icon name="chip" /></span>
             <div>
@@ -384,7 +433,7 @@ export function ConversationTutor() {
               <div>
                 {ready && lastQuestion && <button type="button" className={styles.solution} disabled={busy} onClick={() => generate("solution")}>Get Solution</button>}
                 {busy ? <button type="button" className={styles.solution}
-                  onClick={() => resetWorker("Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
+                  onClick={() => resetWorker(geminiLocal ? "Stopped waiting for the reply." : "Stopped. Load the tutor to continue; downloaded files may be cached.")}>Stop</button>
                   : <button type="submit" className={styles.send} aria-label="Send" disabled={!ready || !chat.draft.trim()}><Icon name="send" /></button>}
               </div>
             </div>
@@ -393,7 +442,9 @@ export function ConversationTutor() {
             <p role="status">{status}</p>
             {phase === "idle" && !showSetup && <button type="button" className={styles.setupAction} onClick={() => setSetupOpen(true)}>Tutor setup <Icon name="arrow" /></button>}
           </div>
-          <p className={styles.privacyNotice}>Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings.</p>
+          <p className={styles.privacyNotice}>{geminiLocal
+            ? <>Your messages and recent chat context are sent to Google Gemini. On the free tier, Google may use prompts and replies to improve its services, and human reviewers may see them. Keep personal, sensitive, and confidential information out of chat. Saved learning memory stays in this browser. <a href="https://aistudio.google.com/docs/terms#data-use-unpaid">Gemini data terms</a></>
+            : "Personalized learning saves topic labels and preferences in this browser by default. Manage or clear them in Settings."}</p>
         </div>
       </div>
     </main>
@@ -401,7 +452,7 @@ export function ConversationTutor() {
       setSettingsOpen(false);
       window.requestAnimationFrame(() => settingsReturnFocus.current?.focus());
     }} resumeBlocked={busy}
-      onResume={(key, generation, label, preferences) => {
+      onResume={geminiLocal ? undefined : (key, generation, label, preferences) => {
         const current = browserMemory.read().memory;
         if (!current?.enabled || current.generation !== generation || !current.topics.some((topic) => topicKey(topic.label) === key)) return;
         prepareDraft(resumeMessage(label, preferences));

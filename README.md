@@ -10,9 +10,9 @@ PadhAI is a conversational AI tutor designed to make learning intuitive, interac
 
 - Conversation-first interface for educational questions and coding doubts.
 - Premium light and dark themes with smooth animations and responsive layouts.
-- Discussion-first learning with an explicit Get Solution option.
-- Browser-local personalization with privacy controls in Settings.
-- Experimental on-device AI tutoring on supported browsers.
+- Discussion-first learning with an explicit Get Solution option when the on-device tutor is ready.
+- Browser-local personalization defaults on where supported, with privacy controls in Settings.
+- Experimental on-device AI tutoring requires a compatible WebGPU browser and an explicit first download of about 1.44 GB.
 
 ## What's Next
 
