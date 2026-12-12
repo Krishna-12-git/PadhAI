@@ -64,7 +64,10 @@ For an approved noncommercial release, create a free Turnstile widget scoped
 to the exact public hostname. Configure `PADHAI_TURNSTILE_SITE_KEY` and
 `PADHAI_TURNSTILE_SECRET` only in production. Use a separate production
 session key. Keep the provider and quota credentials server-only and verify
-account-wide headroom. The public onboarding sends the Turnstile result to
+account-wide headroom. Set `PADHAI_PUBLIC_PRIVACY_EMAIL` to the owner's
+approved public contact address. The production beta stays unavailable
+without it. The composer displays the privacy notice before joining and
+keeps it available throughout the session. The public onboarding sends the Turnstile result to
 Siteverify and checks the action and hostname before issuing a session. It
 binds sessions to a daily pseudonymous address bucket (IPv6 /64). The same
 shared coordinator applies the one-dispatch, six-per-hour, and 2,500-daily
@@ -77,7 +80,7 @@ challenge and geo cases, mobile browsers, quota exhaustion, and the live
 production kill path before widening access. Do not enable the production
 switch on a Preview review deployment.
 
-### Privacy notice review draft
+### Eligibility and launch review
 
 This beta is for adults connecting from India. When you send a message,
 PadhAI sends it and recent conversation context to Cloudflare Workers AI
@@ -90,6 +93,22 @@ The shared quota coordinator keeps short usage records. Cloudflare may
 retain operational metadata and describes its handling of prompts and
 replies in the [Workers AI data notice](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
 
-Before publishing, add the operator's approved privacy contact, retention
-details and a process for privacy requests. Confirm the notice and adult
-eligibility safeguards for the India launch.
+Vercel's [privacy notice](https://vercel.com/legal/privacy-notice) says its
+Sites and Services are intended for ages 16 and older and requires users
+to be old enough to consent in their jurisdiction. Confirm coverage for
+hosted end users with Vercel before broadening the audience. India's
+[DPDP Act and commencement schedule](https://www.indiacode.nic.in/bitstream/123456789/22037/1/a2023-22.pdf)
+define children as under 18 and schedule section 9 for May 13, 2027. Its
+parental consent requirement and the
+[final rules](https://egazette.gov.in/WriteReadData/2025/267650.pdf) must be
+addressed before supporting minors where applicable. The limited education
+exceptions do not establish eligibility for a general portfolio tutor.
+The existing adult India setting is the launch scope pending that review.
+
+Before enabling the production switch, confirm the operator's privacy
+contact and response process, then configure the free Turnstile widget
+with `padh-ai-ashen.vercel.app` as its allowed hostname. Keep the
+production switch off until owner approval. Use an anonymous browser
+after activation to verify consent, Turnstile and the first chat, then
+verify geographic denial and quota refusal. If a release check fails,
+turn off the production switch and redeploy the known configuration.

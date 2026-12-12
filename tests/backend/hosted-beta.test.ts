@@ -104,6 +104,9 @@ it("requires a production-specific opt-in and binds public join to Turnstile, re
   expect((await POST(request(join, withIp))).status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
   vi.stubEnv("PADHAI_PUBLIC_BETA_ENABLED", "1");
+  expect((await POST(request(join, withIp))).status).toBe(403);
+  expect(upstream).not.toHaveBeenCalled();
+  vi.stubEnv("PADHAI_PUBLIC_PRIVACY_EMAIL", "privacy@example.test");
   expect((await POST(request(join))).status).toBe(403);
   upstream.mockResolvedValueOnce(Response.json({ success: true, hostname: "other.example", action: "join_beta" }));
   expect((await POST(request(join, withIp))).status).toBe(403);

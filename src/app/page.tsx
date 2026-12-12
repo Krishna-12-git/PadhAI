@@ -9,7 +9,8 @@ async function BetaHome() {
   const config = betaConfig(requestHeaders);
   if (!config || !betaRegion(requestHeaders, config)) return <ConversationTutor />;
   const authorized = betaIdentity((await cookies()).get(betaCookie)?.value, config, undefined, requestHeaders);
-  return <ConversationTutor hostedBeta={authorized ? "ready" : "locked"} publicBetaSiteKey={config.publicBeta ? config.siteKey : undefined} />;
+  return <ConversationTutor hostedBeta={authorized ? "ready" : "locked"}
+    publicBetaSiteKey={config.publicBeta ? config.siteKey : undefined} privacyEmail={config.privacyEmail} />;
 }
 
 export default function HomePage() {

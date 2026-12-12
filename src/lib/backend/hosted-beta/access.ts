@@ -20,7 +20,9 @@ export function betaConfig(headers: Pick<Headers, "get">, env = process.env) {
     PADHAI_BETA_QUOTA_SECRET: quotaSecret, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_WORKERS_AI_TOKEN: token } = env;
   const siteKey = env.PADHAI_TURNSTILE_SITE_KEY;
   const turnstileSecret = env.PADHAI_TURNSTILE_SECRET;
-  if (!countries.length || (publicBeta ? !siteKey || !turnstileSecret || countries.some((country) => country !== "IN")
+  const privacyEmail = publicBeta ? env.PADHAI_PUBLIC_PRIVACY_EMAIL?.trim() : undefined;
+  if (!countries.length || (publicBeta ? !siteKey || !turnstileSecret || !privacyEmail ||
+    !/^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/u.test(privacyEmail) || countries.some((country) => country !== "IN")
     : !invites.length || invites.length > 20 || !invites.every((uid) => digestPattern.test(uid))) ||
       !sessionKey || sessionKey.length < 32 || !quotaSecret || quotaSecret.length < 32 || !token ||
       !account || !/^[a-f0-9]{32}$/iu.test(account) || !quotaUrl) return;
@@ -28,7 +30,7 @@ export function betaConfig(headers: Pick<Headers, "get">, env = process.env) {
   try { url = new URL(quotaUrl); } catch { return; }
   if (url.protocol !== "https:" || !url.hostname.endsWith(".workers.dev") || url.port || url.username || url.password ||
       url.pathname !== "/" || url.search || url.hash) return;
-  return { countries, invites, sessionKey, quotaUrl: url.origin, quotaSecret, account, token, publicBeta, siteKey, turnstileSecret };
+  return { countries, invites, sessionKey, quotaUrl: url.origin, quotaSecret, account, token, publicBeta, siteKey, turnstileSecret, privacyEmail };
 }
 
 export type BetaConfig = NonNullable<ReturnType<typeof betaConfig>>;

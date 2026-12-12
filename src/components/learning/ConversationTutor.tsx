@@ -48,7 +48,9 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor({ hostedBeta, publicBetaSiteKey }: { hostedBeta?: "locked" | "ready"; publicBetaSiteKey?: string } = {}) {
+export function ConversationTutor({ hostedBeta, publicBetaSiteKey, privacyEmail }: {
+  hostedBeta?: "locked" | "ready"; publicBetaSiteKey?: string; privacyEmail?: string;
+} = {}) {
   const [phase, setPhase] = useState<Phase>(hostedBeta === "ready" ? "ready" : "checking");
   const hostedRequest = useRef<AbortController | null>(null);
   const [consented, setConsented] = useState(false);
@@ -400,6 +402,12 @@ export function ConversationTutor({ hostedBeta, publicBetaSiteKey }: { hostedBet
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
+          {privacyEmail && <details className={styles.privacyNotice}>
+            <summary>Privacy and AI processing</summary>
+            <p>Cloudflare Workers AI processes your message and recent conversation context to reply. Saved learning memory stays in this browser. Keep personal details out of chat.</p>
+            <p>Cloudflare Turnstile checks for abuse. PadhAI uses your connection’s country for eligibility and a daily pseudonymous network identifier for rate limits. Your beta session expires within eight hours.</p>
+            <p>See <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare’s data handling and retention policy</a>. For privacy questions or requests, email <a href={`mailto:${privacyEmail}`}>{privacyEmail}</a>.</p>
+          </details>}
           {hostedBeta === "locked" && <form className={styles.setup} aria-label={publicBetaSiteKey ? "Join hosted tutor beta" : "Hosted tutor invite"}
             onSubmit={(event) => { event.preventDefault(); void redeemInvite(event.currentTarget); }}>
             <div>
