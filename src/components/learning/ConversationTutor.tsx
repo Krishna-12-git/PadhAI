@@ -52,7 +52,8 @@ export function ConversationTutor({ geminiLocal = false, publicGemini }: {
 } = {}) {
   const [phase, setPhase] = useState<Phase>(geminiLocal ? "ready" : "checking");
   const [adultConsent, setAdultConsent] = useState(false);
-  const canChat = !publicGemini || (publicGemini === "eligible" && adultConsent);
+  const [accessCode, setAccessCode] = useState("");
+  const canChat = !publicGemini || (publicGemini === "eligible" && adultConsent && accessCode.trim().length >= 32);
   const hostedRequest = useRef<AbortController | null>(null);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
@@ -218,14 +219,14 @@ export function ConversationTutor({ geminiLocal = false, publicGemini }: {
       const context = history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 800) }));
       void fetch("/api/conversation", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, question, history: context, ...(publicGemini ? { adultConsent } : {}) }),
+        body: JSON.stringify({ mode, question, history: context, ...(publicGemini ? { adultConsent, accessCode: accessCode.trim() } : {}) }),
         signal: controller.signal,
       }).then(async (response) => {
         const reply = await response.json();
         if (response.ok && typeof reply.prose === "string") onWorkerMessage({ type: "result", id, reply });
         else onWorkerMessage({ type: "error", id, message: response.status === 429
           ? "The Gemini quota is temporarily exhausted."
-          : response.status === 403 ? "The Gemini tutor is unavailable here."
+          : response.status === 403 ? "Gemini access denied. Check your access code and connection."
           : response.status === 422 ? "The tutor did not finish a worked answer. Try Get Solution again later."
           : "The hosted tutor could not reply. Your conversation is still here." });
       }).catch(() => {
@@ -300,8 +301,8 @@ export function ConversationTutor({ geminiLocal = false, publicGemini }: {
   const ready = canChat && phase === "ready";
   const hasMessages = chat.turns.length > 0;
   const showSetup = !geminiLocal && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || (publicGemini === "unavailable" ? "Gemini tutoring is available to adults connecting from India."
-    : publicGemini && !adultConsent ? "Confirm eligibility and AI processing to start chatting."
+  const status = notice || (publicGemini === "unavailable" ? "Gemini tutoring is restricted to approved adults connecting from India."
+    : publicGemini && !canChat ? "Enter your private access code and confirm eligibility to chat."
     : geminiLocal ? busy ? "PadhAI is thinking…" : "Gemini tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
@@ -389,10 +390,14 @@ export function ConversationTutor({ geminiLocal = false, publicGemini }: {
             <p>Vercel processes network information to serve the site. PadhAI uses the connection country for eligibility and a hashed network identifier for short-lived rate limits. Chat history is kept in the current tab. Saved learning memory stays in this browser and can be cleared in Settings.</p>
             <p><a href="https://aistudio.google.com/docs/terms#data-use-unpaid">Google data terms</a>{" · "}<a href="https://vercel.com/legal/privacy-notice">Vercel privacy notice</a></p>
           </details>}
-          {publicGemini === "eligible" && !adultConsent && <label className={styles.privacyNotice}>
+          {publicGemini === "eligible" && <div className={styles.privacyNotice}>
+            <label>Private access code <input type="password" autoComplete="off" maxLength={128} value={accessCode}
+              onChange={(event) => setAccessCode(event.currentTarget.value)} /></label>
+            {" "}<label>
             <input type="checkbox" checked={adultConsent} onChange={(event) => setAdultConsent(event.currentTarget.checked)} />
             {" "}I am 18 or older and agree to send this chat to Google Gemini.
-          </label>}
+            </label>
+          </div>}
           {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
             <span className={styles.setupIcon}><Icon name="chip" /></span>
             <div>

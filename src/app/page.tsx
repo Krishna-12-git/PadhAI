@@ -7,5 +7,8 @@ export default async function HomePage() {
     const eligible = publicGeminiRegion(await headers());
     return <ConversationTutor geminiLocal publicGemini={eligible ? "eligible" : "unavailable"} />;
   }
+  if (process.env.VERCEL_ENV === "production") {
+    return <ConversationTutor geminiLocal publicGemini="unavailable" />;
+  }
   return <ConversationTutor geminiLocal={localTutorEnabled()} />;
 }

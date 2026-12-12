@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { z } from "zod";
 import { localTutorEnabled, publicGeminiRegion } from "@/lib/backend/deployment-mode";
@@ -10,6 +10,7 @@ import { asksCompleteAnswer, MAX_QUESTION, parseLocalReply, tutorMessages } from
 
 const inputSchema = z.strictObject({
   adultConsent: z.literal(true).optional(),
+  accessCode: z.string().max(128).optional(),
   mode: z.enum(["discussion", "solution"]),
   question: z.string().trim().min(1).max(MAX_QUESTION),
   history: z.array(z.strictObject({
@@ -41,6 +42,12 @@ export async function POST(request: Request) {
     if (!isIP(ip)) return jsonError("Unable to verify access.", 403);
     const key = createHash("sha256").update(ip).digest("hex");
     if (!checkRateLimit(`gemini:${key}`).allowed) return jsonError("Too many requests. Please try again later.", 429);
+    const expected = process.env.PADHAI_GEMINI_ACCESS_HASH ?? "";
+    const code = input.accessCode ?? "";
+    if (!/^[a-f\d]{64}$/u.test(expected) || !/^[A-Za-z0-9_-]{32,128}$/u.test(code) ||
+        !timingSafeEqual(Buffer.from(expected, "hex"), createHash("sha256").update(code).digest())) {
+      return jsonError("An approved adult access code is required.", 403);
+    }
   }
   const [system, ...conversation] = tutorMessages({ type: "generate", id: 0, ...input });
   try {

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/conversation/route";
 import { generateTutorContent } from "@/lib/backend/gemini";
@@ -43,12 +44,14 @@ it("requires production opt-in, India, and adult consent before hosted inference
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("VERCEL_TARGET_ENV", "production");
   vi.stubEnv("PADHAI_PUBLIC_GEMINI_ENABLED", "0");
+  const code = "synthetic-approved-adult-fixture-code";
+  vi.stubEnv("PADHAI_GEMINI_ACCESS_HASH", createHash("sha256").update(code).digest("hex"));
   const host = "padh-ai-ashen.vercel.app";
-  const ask = (country: string, adultConsent?: boolean, origin = `https://${host}`) => POST(new Request(
+  const ask = (country: string, adultConsent?: boolean, origin = `https://${host}`, accessCode = code) => POST(new Request(
     `https://${host}/api/conversation`, {
       method: "POST",
       headers: { host, origin, "content-type": "application/json", "x-vercel-ip-country": country, "x-vercel-forwarded-for": "192.0.2.1" },
-      body: JSON.stringify({ mode: "discussion", question: "Explain refraction.", history: [], adultConsent }),
+      body: JSON.stringify({ mode: "discussion", question: "Explain refraction.", history: [], adultConsent, accessCode }),
     },
   ));
   expect((await ask("IN", true)).status).toBe(403);
@@ -56,6 +59,7 @@ it("requires production opt-in, India, and adult consent before hosted inference
   expect((await ask("GB", true)).status).toBe(403);
   expect((await ask("IN")).status).toBe(403);
   expect((await ask("IN", true, "https://other.example")).status).toBe(403);
+  expect((await ask("IN", true, `https://${host}`, "incorrect")).status).toBe(403);
   expect(generateTutorContent).not.toHaveBeenCalled();
   vi.mocked(generateTutorContent).mockResolvedValue({ rawText: "Refraction is a change in direction when light crosses a boundary at an angle.", finishReason: "STOP", geminiApiKey: "unused" });
   expect((await ask("IN", true)).status).toBe(200);
