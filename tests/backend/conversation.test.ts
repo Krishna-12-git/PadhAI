@@ -37,3 +37,27 @@ it("accepts a same-origin local follow-up and keeps Gemini off Vercel", async ()
   expect((await POST(request())).status).toBe(403);
   expect(generateTutorContent).toHaveBeenCalledTimes(1);
 });
+
+it("requires production opt-in, India, and adult consent before hosted inference", async () => {
+  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("VERCEL_TARGET_ENV", "production");
+  vi.stubEnv("PADHAI_PUBLIC_GEMINI_ENABLED", "0");
+  const host = "padh-ai-ashen.vercel.app";
+  const ask = (country: string, adultConsent?: boolean, origin = `https://${host}`) => POST(new Request(
+    `https://${host}/api/conversation`, {
+      method: "POST",
+      headers: { host, origin, "content-type": "application/json", "x-vercel-ip-country": country, "x-vercel-forwarded-for": "192.0.2.1" },
+      body: JSON.stringify({ mode: "discussion", question: "Explain refraction.", history: [], adultConsent }),
+    },
+  ));
+  expect((await ask("IN", true)).status).toBe(403);
+  vi.stubEnv("PADHAI_PUBLIC_GEMINI_ENABLED", "1");
+  expect((await ask("GB", true)).status).toBe(403);
+  expect((await ask("IN")).status).toBe(403);
+  expect((await ask("IN", true, "https://other.example")).status).toBe(403);
+  expect(generateTutorContent).not.toHaveBeenCalled();
+  vi.mocked(generateTutorContent).mockResolvedValue({ rawText: "Refraction is a change in direction when light crosses a boundary at an angle.", finishReason: "STOP", geminiApiKey: "unused" });
+  expect((await ask("IN", true)).status).toBe(200);
+  expect(generateTutorContent).toHaveBeenCalledTimes(1);
+});

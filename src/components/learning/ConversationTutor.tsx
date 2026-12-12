@@ -47,8 +47,12 @@ type Chat = { id: number; title: string; turns: (Turn & { solution?: boolean })[
 type Phase = "checking" | "unsupported" | "idle" | "loading" | "ready";
 type Pending = { id: number; chat: number; mode: TutorMode; ticket?: string; timer: number };
 
-export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boolean } = {}) {
+export function ConversationTutor({ geminiLocal = false, publicGemini }: {
+  geminiLocal?: boolean; publicGemini?: "eligible" | "unavailable";
+} = {}) {
   const [phase, setPhase] = useState<Phase>(geminiLocal ? "ready" : "checking");
+  const [adultConsent, setAdultConsent] = useState(false);
+  const canChat = !publicGemini || (publicGemini === "eligible" && adultConsent);
   const hostedRequest = useRef<AbortController | null>(null);
   const [chats, setChats] = useState<Chat[]>([{ id: 0, title: "New chat", turns: [], draft: "" }]);
   const [active, setActive] = useState(0);
@@ -182,7 +186,7 @@ export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boole
   }
 
   function generate(mode: TutorMode) {
-    if (phase !== "ready" || pending.current || (!worker.current && !geminiLocal)) return;
+    if (!canChat || phase !== "ready" || pending.current || (!worker.current && !geminiLocal)) return;
     const question = (mode === "solution" ? lastQuestion : chat.draft)?.trim();
     if (!question) return;
     setNotice("");
@@ -214,7 +218,8 @@ export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boole
       const context = history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 800) }));
       void fetch("/api/conversation", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, question, history: context }), signal: controller.signal,
+        body: JSON.stringify({ mode, question, history: context, ...(publicGemini ? { adultConsent } : {}) }),
+        signal: controller.signal,
       }).then(async (response) => {
         const reply = await response.json();
         if (response.ok && typeof reply.prose === "string") onWorkerMessage({ type: "result", id, reply });
@@ -292,10 +297,12 @@ export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boole
     </>;
   }
 
-  const ready = phase === "ready";
+  const ready = canChat && phase === "ready";
   const hasMessages = chat.turns.length > 0;
   const showSetup = !geminiLocal && !ready && (setupOpen || phase === "loading" || phase === "unsupported" || !!notice);
-  const status = notice || (geminiLocal ? busy ? "PadhAI is thinking…" : "Gemini tutor ready." : {
+  const status = notice || (publicGemini === "unavailable" ? "Gemini tutoring is available to adults connecting from India."
+    : publicGemini && !adultConsent ? "Confirm eligibility and AI processing to start chatting."
+    : geminiLocal ? busy ? "PadhAI is thinking…" : "Gemini tutor ready." : {
     checking: "Checking browser support…",
     unsupported: "This browser could not provide WebGPU with 16-bit shader support. You can keep editing your draft.",
     idle: "AI tutoring is under development. On-device replies require a one-time model download.",
@@ -376,6 +383,16 @@ export function ConversationTutor({ geminiLocal = false }: { geminiLocal?: boole
 
       <div className={styles.composerDock}>
         <div className={styles.composerInner}>
+          {publicGemini && <details className={styles.privacyNotice}>
+            <summary>Privacy and AI processing</summary>
+            <p>PadhAI is an adult learning portfolio project. It sends your messages and recent conversation context to Google Gemini to generate replies. Google may use free-tier inputs and replies to improve its products, and human reviewers may see them. Keep personal, sensitive, or confidential information out of chat.</p>
+            <p>Vercel processes network information to serve the site. PadhAI uses the connection country for eligibility and a hashed network identifier for short-lived rate limits. Chat history is kept in the current tab. Saved learning memory stays in this browser and can be cleared in Settings.</p>
+            <p><a href="https://aistudio.google.com/docs/terms#data-use-unpaid">Google data terms</a>{" · "}<a href="https://vercel.com/legal/privacy-notice">Vercel privacy notice</a></p>
+          </details>}
+          {publicGemini === "eligible" && !adultConsent && <label className={styles.privacyNotice}>
+            <input type="checkbox" checked={adultConsent} onChange={(event) => setAdultConsent(event.currentTarget.checked)} />
+            {" "}I am 18 or older and agree to send this chat to Google Gemini.
+          </label>}
           {showSetup && <section id="local-tutor-setup" className={styles.setup} aria-label="On-device tutor setup">
             <span className={styles.setupIcon}><Icon name="chip" /></span>
             <div>
