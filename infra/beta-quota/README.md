@@ -76,3 +76,20 @@ Verify the real widget with an approved hostname, privacy notice, rejected
 challenge and geo cases, mobile browsers, quota exhaustion, and the live
 production kill path before widening access. Do not enable the production
 switch on a Preview review deployment.
+
+### Privacy notice review draft
+
+This beta is for adults connecting from India. When you send a message,
+PadhAI sends it and recent conversation context to Cloudflare Workers AI
+to generate a reply. Saved learning memory stays in your browser. Keep
+personal details and other sensitive information out of chat.
+
+Cloudflare Turnstile verifies access. PadhAI uses your connection's country
+and a daily pseudonymous network identifier for eligibility and rate limits.
+The shared quota coordinator keeps short usage records. Cloudflare may
+retain operational metadata and describes its handling of prompts and
+replies in the [Workers AI data notice](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+
+Before publishing, add the operator's approved privacy contact, retention
+details and a process for privacy requests. Confirm the notice and adult
+eligibility safeguards for the India launch.

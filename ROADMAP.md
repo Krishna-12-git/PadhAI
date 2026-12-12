@@ -727,17 +727,21 @@ configuration.
 
 Commit `12591bd` accepts worked answers with Markdown or LaTeX final-answer
 formatting. Focused tests cover accepted formats and rejection of incomplete
-answers. The protected two-request retest remains pending. Each request
+answers. On December 12, 2026, the protected preview for `d0e9f34` passed
+the two-request browser retest. Discussion gave a first hint for
+`3x + 5 = 26` and withheld the result. Get Solution subtracted five,
+divided by three, and checked the final answer `x = 7`. The browser
+rendered the equations and returned to its ready state. Cloudflare showed
+Workers Free as the current $0 plan. Each request
 requires a 2,342-neuron reservation against the 2,500-neuron beta cap. The
 coordinator can admit a second request after the first settles and enough
-headroom remains. It exposes no read-only usage endpoint. Confirm current
-account usage and beta headroom before the retest. Missing provider usage
-retains the full reservation.
+headroom remains. It exposes no read-only usage endpoint. Missing provider
+usage retains the full reservation.
 
 Before public activation, confirm noncommercial hosting and adult India
 eligibility, publish the privacy notice with an owner-approved contact and
 rights process, and configure the free Turnstile widget for the production
 hostname. After approval, verify anonymous onboarding, denied access,
 discussion and Get Solution, quota exhaustion and the kill switch. The
-existing Gemma teaching-quality gate remains unmet. A successful algebra
-retest would verify the solution path alone.
+existing Gemma teaching-quality gate remains unmet. The algebra retest
+verifies the solution path for this exercise.
