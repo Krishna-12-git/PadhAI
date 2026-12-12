@@ -715,3 +715,29 @@ This structural guard does not certify the correctness of a model answer.
 The protected tester's existing hourly cap was preserved. The revised
 hosted solution path still needs one live acceptance attempt after the
 rate-limit window.
+
+### Phase 1 — Public AI tutor
+
+**Production acceptance pending.** The supported launch candidate is an
+adult-only, noncommercial beta for learners connecting from India. The
+existing public join path uses consent, geolocation, Turnstile and the shared
+quota coordinator. It requires no Vercel login, invite or model download.
+Hosted public access remains disabled pending approval and production
+configuration.
+
+Commit `12591bd` accepts worked answers with Markdown or LaTeX final-answer
+formatting. Focused tests cover accepted formats and rejection of incomplete
+answers. The protected two-request retest remains pending. Each request
+requires a 2,342-neuron reservation against the 2,500-neuron beta cap. The
+coordinator can admit a second request after the first settles and enough
+headroom remains. It exposes no read-only usage endpoint. Confirm current
+account usage and beta headroom before the retest. Missing provider usage
+retains the full reservation.
+
+Before public activation, confirm noncommercial hosting and adult India
+eligibility, publish the privacy notice with an owner-approved contact and
+rights process, and configure the free Turnstile widget for the production
+hostname. After approval, verify anonymous onboarding, denied access,
+discussion and Get Solution, quota exhaustion and the kill switch. The
+existing Gemma teaching-quality gate remains unmet. A successful algebra
+retest would verify the solution path alone.
